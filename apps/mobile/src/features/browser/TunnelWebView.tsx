@@ -119,6 +119,7 @@ export function TunnelWebView({
         {...(Platform.OS === "ios" ? { topInset: topInset ?? 0 } : {})}
         {...(Platform.OS === "ios"
           ? {
+              // Expo never sends a removed prop to Swift, so off must be an explicit false.
               pencilEnabled: pencilEnabled ?? false,
               pencilScope: pencilScope ?? "",
               onPencilNote: ({ nativeEvent }) => onPencilNote?.(nativeEvent),
