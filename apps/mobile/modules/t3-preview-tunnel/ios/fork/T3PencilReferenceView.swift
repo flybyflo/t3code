@@ -6,7 +6,6 @@ import WebKit
 final class T3PencilSnip {
   static let dragBegan = Notification.Name("T3PencilSnipDragBegan")
   static let dragEnded = Notification.Name("T3PencilSnipDragEnded")
-  static var live: [String: T3PencilSnip] = [:]
 
   let id = UUID().uuidString
   let png: Data
@@ -48,7 +47,7 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   private var snipStart: CGPoint?
   private var hintShown = false
   private var observations: [NSKeyValueObservation] = []
-  private var chipSnips: Set<String> = []
+  private var documentGeneration = 0
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -88,7 +87,6 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
 
   isolated deinit {
     releaseShield?.cancel()
-    for id in chipSnips { T3PencilSnip.live[id] = nil }
   }
 
   override func layoutSubviews() {
@@ -152,6 +150,7 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   }
 
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    documentGeneration += 1
     keepPencilForSnipping()
   }
 
@@ -212,11 +211,14 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   }
 
   private func capture(_ area: CGRect) async {
+    let document = documentGeneration
+    let url = web.url
+    let samePage = { self.documentGeneration == document && self.web.url == url }
     let configuration = WKSnapshotConfiguration()
     configuration.rect = area
     configuration.snapshotWidth = NSNumber(value: Double(min(area.width, 900)))
-    guard let image = try? await web.takeSnapshot(configuration: configuration),
-      let png = image.pngData()
+    guard let url, let image = try? await web.takeSnapshot(configuration: configuration),
+      samePage(), let png = image.pngData()
     else { return }
     let stylesJSON =
       (try? await web.callAsyncJavaScript(
@@ -224,11 +226,10 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
         arguments: ["x": area.minX, "y": area.minY, "w": area.width, "h": area.height],
         contentWorld: .defaultClient
       )) as? String ?? "[]"
+    guard samePage() else { return }
     let styles =
       (try? JSONSerialization.jsonObject(with: Data(stylesJSON.utf8))) as? [[String: String]] ?? []
-    let snip = T3PencilSnip(
-      png: png, image: image, styles: styles, sourceUrl: web.url?.absoluteString ?? "")
-    T3PencilSnip.live[snip.id] = snip
+    let snip = T3PencilSnip(png: png, image: image, styles: styles, sourceUrl: url.absoluteString)
     showChip(for: snip, at: convert(area, from: web))
   }
 
@@ -240,7 +241,6 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     chip.addInteraction(UIDragInteraction(delegate: self))
     chip.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
     addSubview(chip)
-    chipSnips.insert(snip.id)
     UIView.animate(
       withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0
     ) {
@@ -273,9 +273,6 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   ) {
     NotificationCenter.default.post(name: T3PencilSnip.dragEnded, object: nil)
     guard let chip = interaction.view as? ChipView else { return }
-    chipSnips.remove(chip.snip.id)
-    let droppedOnPage = operation == .copy
-    if !droppedOnPage { T3PencilSnip.live[chip.snip.id] = nil }
     UIView.animate(
       withDuration: 0.25,
       animations: {

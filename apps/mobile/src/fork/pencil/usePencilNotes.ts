@@ -18,7 +18,13 @@ import { threadComposerErrorsAtom } from "../../state/thread-composer-error";
 import { enqueueThreadOutboxMessage, threadOutboxManager } from "../../state/thread-outbox";
 import { useEnvironmentThread } from "../../state/threads";
 import { scheduleUnusedComposerAttachmentCleanup } from "../../state/use-composer-drafts";
-import { pencilJobViews, settlePencilJobs, type PencilJob, type PencilJobView } from "./pencilJobs";
+import {
+  PENCIL_DELIVERY_GRACE_MS,
+  pencilJobViews,
+  settlePencilJobs,
+  type PencilJob,
+  type PencilJobView,
+} from "./pencilJobs";
 import { PENCIL_REFERENCE_PANE_WIDTH } from "./PencilReferencePane";
 import { pencilNoteImageUris, pencilNoteMessage, type PencilNote } from "./pencilNote";
 
@@ -109,6 +115,7 @@ export function usePencilNotes(input: {
     useAtomValue(threadOutboxManager.queuedMessagesByThreadKeyAtom)[threadKey ?? ""] ?? NO_QUEUED;
   const composerError = useAtomValue(threadComposerErrorsAtom)[threadKey ?? ""];
   const resolve = useMessages();
+  const [now, setNow] = useState(Date.now);
   const views = pencilJobViews(
     {
       jobs,
@@ -117,8 +124,18 @@ export function usePencilNotes(input: {
         queuedMessageIds: queued.map((message) => message.messageId),
         error: composerError,
       },
+      now,
     },
     resolve,
+  );
+  const deliveryDeadline = Math.min(
+    ...jobs
+      .map((job) =>
+        job.phase === "sent" && job.settled === undefined
+          ? job.sentAt + PENCIL_DELIVERY_GRACE_MS
+          : Infinity,
+      )
+      .filter((deadline) => deadline > now),
   );
   const [referenceOpen, setReferenceOpen] = useState(false);
   const lastPushedPayload = useRef<string | null>(null);
@@ -127,11 +144,18 @@ export function usePencilNotes(input: {
   useEffect(() => {
     if (threadKey === null) return;
     settleSavedPencilJobs(threadKey, views);
-    const payload = JSON.stringify(views);
+    const payload = JSON.stringify([threadKey, views]);
     if (payload === lastPushedPayload.current) return;
     lastPushedPayload.current = payload;
-    void webView.current?.setPencilJobs(views);
+    void webView.current?.setPencilJobs(threadKey, views);
   }, [threadKey, views, webView]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer that re-renders when a sent note's delivery grace window ends
+  useEffect(() => {
+    if (deliveryDeadline === Infinity) return;
+    const timer = setTimeout(() => setNow(Date.now()), deliveryDeadline - Date.now());
+    return () => clearTimeout(timer);
+  }, [deliveryDeadline]);
 
   const onPencilNote = (note: PencilNote) => {
     if (thread === null || threadKey === null) {
@@ -140,7 +164,8 @@ export function usePencilNotes(input: {
     }
     savePencilJob(threadKey, { id: note.id, phase: "sending" });
     sendPencilNote({ environmentId, threadId: thread }, note).then(
-      (messageId) => savePencilJob(threadKey, { id: note.id, phase: "sent", messageId }),
+      (messageId) =>
+        savePencilJob(threadKey, { id: note.id, phase: "sent", messageId, sentAt: Date.now() }),
       (error: unknown) =>
         savePencilJob(threadKey, {
           id: note.id,
@@ -158,11 +183,6 @@ export function usePencilNotes(input: {
       pencilScope: threadKey ?? "",
       onPencilNote,
       style: referenceShown ? { marginRight: PENCIL_REFERENCE_PANE_WIDTH } : undefined,
-    },
-    onNavigation: (navigation: { readonly loading: boolean }) => {
-      if (navigation.loading || thread === null) return;
-      lastPushedPayload.current = JSON.stringify(views);
-      void webView.current?.setPencilJobs(views);
     },
     referenceOpen: referenceShown,
     toggleReference: () => setReferenceOpen((open) => !open),

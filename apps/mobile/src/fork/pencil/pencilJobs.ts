@@ -21,6 +21,7 @@ export type PencilJob =
       readonly id: string;
       readonly phase: "sent";
       readonly messageId: string;
+      readonly sentAt: number;
       readonly settled?: PencilJobView;
     }
   | { readonly id: string; readonly phase: "failed"; readonly reason: string };
@@ -54,6 +55,9 @@ export interface PencilOutbox {
 
 const MAX_TEXT_LENGTH = 140;
 
+/** How long a sent note may be out of the outbox with no run before it counts as lost. */
+export const PENCIL_DELIVERY_GRACE_MS = 30_000;
+
 const isSettled = (view: PencilJobView) => view.state === "done" || view.state === "failed";
 
 export function pencilJobViews(
@@ -61,6 +65,7 @@ export function pencilJobViews(
     readonly jobs: ReadonlyArray<PencilJob>;
     readonly thread: PencilThread | null;
     readonly outbox: PencilOutbox;
+    readonly now: number;
   },
   resolve: MessageResolver = m,
 ): ReadonlyArray<PencilJobView> {
@@ -77,12 +82,12 @@ export function pencilJobViews(
     if (run === undefined) {
       if (job.settled !== undefined) return job.settled;
       const { error } = outbox;
-      if (
-        error !== undefined &&
-        error.messageId === job.messageId &&
-        !queuedMessageIds.has(job.messageId)
-      ) {
+      const queued = queuedMessageIds.has(job.messageId);
+      if (!queued && error !== undefined && error.messageId === job.messageId) {
         return { id: job.id, state: "failed", text: error.message };
+      }
+      if (!queued && thread !== null && input.now - job.sentAt >= PENCIL_DELIVERY_GRACE_MS) {
+        return { id: job.id, state: "failed", text: resolve(msg("Not delivered.")) };
       }
       return { id: job.id, state: "waiting", text: resolve(msg("Waiting for the agent.")) };
     }

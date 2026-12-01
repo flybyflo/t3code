@@ -129,7 +129,6 @@ export function LocalPreviewScreen(props: {
               onNavigationChange={(next) => {
                 if (next.loading) setFailed(false);
                 setPage(next);
-                pencil.onNavigation(next);
               }}
               onScrollDirection={onScrollDirection}
               onAccess={(available) => setDisconnected(!available)}

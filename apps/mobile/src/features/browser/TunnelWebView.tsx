@@ -31,7 +31,7 @@ export interface TunnelWebViewRef {
   readonly goBack: () => Promise<void>;
   readonly goForward: () => Promise<void>;
   readonly reload: () => Promise<void>;
-  readonly setPencilJobs: (jobs: ReadonlyArray<PencilJobView>) => Promise<void>;
+  readonly setPencilJobs: (scope: string, jobs: ReadonlyArray<PencilJobView>) => Promise<void>;
 }
 
 const PreviewTunnel = requireNativeModule<{

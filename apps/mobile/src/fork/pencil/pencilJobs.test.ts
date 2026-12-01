@@ -25,14 +25,18 @@ const reply = (text: string): PencilThread["messages"][number] => ({
   text,
 });
 
-const sent: ReadonlyArray<PencilJob> = [{ id: "note", phase: "sent", messageId: "message-note" }];
+const SENT_AT = 1_000_000;
+const sent: ReadonlyArray<PencilJob> = [
+  { id: "note", phase: "sent", messageId: "message-note", sentAt: SENT_AT },
+];
 const idle: PencilOutbox = { queuedMessageIds: [], error: undefined };
 
 const views = (
   thread: PencilThread | null,
   outbox: PencilOutbox = idle,
   jobs: ReadonlyArray<PencilJob> = sent,
-) => pencilJobViews({ jobs, thread, outbox });
+  now = SENT_AT,
+) => pencilJobViews({ jobs, thread, outbox, now });
 
 describe("pencilJobViews", () => {
   it("follows the run that took the note from queue to result", () => {
@@ -88,6 +92,26 @@ describe("pencilJobViews", () => {
       views(empty, { queuedMessageIds: [], error: { messageId: "other", message: "Nope." } }),
     ).toEqual([{ id: "note", state: "waiting", text: "Waiting for the agent." }]);
   });
+
+  it("fails a note that left the outbox without a run once the grace window passes", () => {
+    const empty = { runs: [], messages: [] };
+    const later = SENT_AT + 30_000;
+    expect(views(empty, idle, sent, later - 1)).toEqual([
+      { id: "note", state: "waiting", text: "Waiting for the agent." },
+    ]);
+    expect(views(empty, idle, sent, later)).toEqual([
+      { id: "note", state: "failed", text: "Not delivered." },
+    ]);
+    expect(
+      views(empty, { queuedMessageIds: ["message-note"], error: undefined }, sent, later),
+    ).toEqual([{ id: "note", state: "waiting", text: "Waiting for the agent." }]);
+    expect(views(null, idle, sent, later)).toEqual([
+      { id: "note", state: "waiting", text: "Waiting for the agent." },
+    ]);
+    expect(views({ runs: [run("queued", 2)], messages: [] }, idle, sent, later)).toEqual([
+      { id: "note", state: "waiting", text: "#2 in the queue." },
+    ]);
+  });
 });
 
 describe("settlePencilJobs", () => {
@@ -99,6 +123,7 @@ describe("settlePencilJobs", () => {
         id: "note",
         phase: "sent",
         messageId: "message-note",
+        sentAt: SENT_AT,
         settled: { id: "note", state: "done", text: "Made the button blue." },
       },
     ]);

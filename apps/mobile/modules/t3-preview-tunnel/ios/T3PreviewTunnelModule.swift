@@ -48,8 +48,9 @@ public final class T3PreviewTunnelModule: Module {
         view.pencil.setScope(scope ?? "")
       }
 
-      AsyncFunction("setPencilJobs") { (view: T3TunnelWebView, jobs: [T3PencilJob]) in
-        MainActor.assumeIsolated { view.pencil.setJobs(jobs) }
+      AsyncFunction("setPencilJobs") {
+        (view: T3TunnelWebView, scope: String, jobs: [T3PencilJob]) in
+        MainActor.assumeIsolated { view.pencil.setJobs(scope: scope, jobs) }
       }.runOnQueue(.main)
     }
 

@@ -1,6 +1,5 @@
 (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const JOBS_KEY = "pencil-overlay:jobs";
   const MAX_SHOTS = 6;
   const SCREEN_MARGIN = 48;
   const TOO_MANY_AREAS = "Too many marked areas: send them as separate notes";
@@ -78,14 +77,15 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
 .status[hidden] { display: none; }
 `;
 
-  const bridge = window.webkit?.messageHandlers.pencil;
-
+  // Native removes the handler when Pencil turns off, so look it up on every call.
   async function call(message) {
+    const bridge = window.webkit?.messageHandlers?.pencil;
+    if (!bridge) throw new Error("Pencil is off");
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a WebKit message handler, not window.postMessage
     return JSON.parse(await bridge.postMessage(JSON.stringify(message)));
   }
 
-  if (bridge && !window.__pencil) {
+  if (window.webkit?.messageHandlers?.pencil && !window.__pencil) {
     if (document.body) mount();
     else document.addEventListener("DOMContentLoaded", mount, { once: true });
   }
@@ -118,9 +118,8 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     let sending = false;
     let draftId = newId();
     let lastStrokeEnd = 0;
-    let scope = null;
-    let jobs = [];
-    let latestViews = null;
+    const documentId = newId();
+    let notes = { scope: null, revision: -1, jobs: [] };
 
     const isOurs = (e) => e.composedPath().includes(host);
     const toDoc = (e) => ({
@@ -151,14 +150,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     }
 
     function onPointerDown(e) {
-      const tapped = tappedJob(e);
-      if (tapped && e.pointerType === "pen") {
-        e.preventDefault();
-        e.stopPropagation();
-        tapJob(tapped);
-        return;
-      }
-      if (!e.isTrusted || drawing || sending || e.pointerType !== "pen") return;
+      if (!e.isTrusted || drawing || sending || e.pointerType !== "pen" || onPill(e)) return;
       e.preventDefault();
       e.stopPropagation();
       fitToDocument();
@@ -203,7 +195,13 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       drawing = null;
       lastStrokeEnd = performance.now();
       if (e.type === "pointercancel") d.path.remove();
-      else addDraft({ kind: "stroke", stroke: d.points, path: d.path });
+      else
+        addDraft({
+          kind: "stroke",
+          stroke: d.points,
+          path: d.path,
+          width: Number(d.path.getAttribute("stroke-width")),
+        });
     }
 
     function swallowClick(e) {
@@ -225,12 +223,17 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       wake();
     }
 
-    function removeDraftItems(items) {
+    function removeDraftItems(items, release = true) {
       for (const item of items) {
         if (item.kind === "stroke") item.path.remove();
         else {
           item.sticker.el.remove();
-          void call({ type: "release", refId: item.sticker.refId }).catch(() => {});
+          if (release)
+            void call({
+              type: "release",
+              scope: notes.scope,
+              refId: item.sticker.refId,
+            }).catch(() => {});
         }
       }
       const removed = new Set(items);
@@ -245,10 +248,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     }
 
     function reference({ refId, image, x, y, width, height }) {
-      if (sending) {
-        void call({ type: "release", refId }).catch(() => {});
-        return;
-      }
+      if (sending) return false;
       const el = document.createElement("div");
       el.className = "sticker";
       const img = document.createElement("img");
@@ -263,6 +263,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       showStatus(
         "Move it with a finger, pinch to resize, draw arrows with the Pencil. Drag it off the edge to remove it.",
       );
+      return true;
     }
 
     function placeSticker({ el, box }) {
@@ -370,6 +371,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
         return;
       }
       sending = true;
+      const scope = notes.scope;
       try {
         const strokes = items.flatMap((item) => (item.kind === "stroke" ? [item.stroke] : []));
         const stickers = items.flatMap((item) => (item.kind === "ref" ? [item.sticker] : []));
@@ -384,7 +386,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
 
         const shots = [];
         const visible = visibleArea();
-        const allVisible = items.every((item) => mostlyInside(visible, boxOf(item)));
+        const allVisible = items.every((item) => contains(visible, boxOf(item)));
         const groups = allVisible ? [items] : groupByScreen(items);
         const areas = allVisible
           ? [visible]
@@ -399,62 +401,48 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
         await nextPaint();
         const { captureIds } = await call(
           allVisible
-            ? { type: "capture", mode: "visible" }
-            : { type: "capture", mode: "areas", areas },
+            ? { type: "capture", document: documentId, scope, mode: "visible" }
+            : { type: "capture", document: documentId, scope, mode: "areas", areas },
         ).finally(() => root.classList.remove("capturing"));
         groups.forEach((group, i) => {
           const groupStrokes = group.flatMap((item) =>
             item.kind === "stroke" ? [item.stroke] : [],
           );
-          const notes = groupStrokes.filter((stroke) => !onSticker(stroke[0]));
+          const inked = groupStrokes.filter((stroke) => !onSticker(stroke[0]));
           shots.push({
             captureId: captureIds[i],
             scrollY: areas[i].y,
-            target: notes.length > 0 ? inkTarget(host, notes) : null,
+            target: inked.length > 0 ? inkTarget(host, inked) : null,
           });
         });
         const references = stickers.map((sticker) => ({
           refId: sticker.refId,
           target: stickerTarget(sticker, strokes),
         }));
-
-        showStatus("Sending…");
-        const view = await call({
-          type: "send",
-          id,
-          viewport: { width: window.innerWidth, height: window.innerHeight },
-          shots,
-          references,
-        });
         const regions = [
           ...shots.map((shot) => shot.target),
           ...references.map((ref) => ref.target),
         ].filter((t) => t !== null);
-        const ghostStickers = await Promise.all(
-          stickers.map(async (sticker, i) => {
-            const src = sticker.el.querySelector("img").src;
-            return {
-              image: await shrink(src).catch(() => src),
-              box: sticker.box,
-              label: `REF ${i + 1}`,
-            };
-          }),
-        );
-        const job = {
+
+        showStatus("Sending…");
+        const sent = await call({
+          type: "send",
+          document: documentId,
+          scope,
           id,
-          path: location.pathname,
-          regions,
-          strokes,
-          stickers: ghostStickers,
-          view,
-          finishedAt: null,
-        };
-        jobs.push(job);
-        const pushed = latestViews?.find((v) => v.id === id);
-        if (pushed) applyView(job, pushed);
-        saveJobs(scope, jobs);
-        removeDraftItems(items);
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          shots,
+          references,
+          geometry: {
+            path: location.pathname,
+            regions,
+            strokes,
+            stickers: stickers.map((sticker, i) => ({ box: sticker.box, label: `REF ${i + 1}` })),
+          },
+        });
+        removeDraftItems(items, false);
         status.hidden = true;
+        apply(sent);
       } catch (err) {
         showStatus(`Send failed: ${err instanceof Error ? err.message : String(err)}`, "failed");
       } finally {
@@ -462,60 +450,59 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       }
     }
 
-    function applyJobs(views) {
-      if (!views) return;
-      latestViews = views;
-      const byId = new Map(views.map((view) => [view.id, view]));
-      jobs = jobs.filter((job) => byId.has(job.id));
-      for (const job of jobs) applyView(job, byId.get(job.id));
-      saveJobs(scope, jobs);
+    // Native owns the notes. Every snapshot carries a global revision, so a reply or push
+    // that was overtaken by a newer one is dropped.
+    function apply(next, { rehydrating = false } = {}) {
+      if (next.revision < notes.revision) return;
+      if (!rehydrating && next.scope !== notes.scope) return;
+      if (!next.enabled) return unmount();
+      notes = next;
+      if (rehydrating) {
+        const owned = new Set(next.refIds);
+        const lost = draft.filter((item) => item.kind === "ref" && !owned.has(item.sticker.refId));
+        if (lost.length > 0) {
+          removeDraftItems(lost, false);
+          labelStickers();
+        }
+      }
       wake();
     }
 
-    function applyView(job, view) {
-      job.view = view;
-      const settled = view.state === "done" || view.state === "failed";
-      job.finishedAt = settled ? (job.finishedAt ?? Date.now()) : null;
-    }
-
-    function rescope(next) {
-      if (next === scope) return;
-      const unscoped = scope === null ? jobs : [];
-      scope = next;
-      jobs = loadJobs(scope);
-      const known = new Set(jobs.map((job) => job.id));
-      jobs.push(...unscoped.filter((job) => !known.has(job.id)));
-      saveJobs(scope, jobs);
-      wake();
+    function rehydrate() {
+      void call({ type: "hello", document: documentId }).then(
+        (snapshot) => apply(snapshot, { rehydrating: true }),
+        () => unmount(),
+      );
     }
 
     const jobNodes = new Map();
     const elementsOf = (nodes) => [...nodes.boxes, ...nodes.stickers, nodes.pill];
+    const isSettled = (job) => job.state === "done" || job.state === "failed";
 
-    function tappedJob(e) {
-      const hit = e.composedPath().find((node) => node instanceof HTMLElement && node.dataset.job);
-      return hit?.dataset.job;
+    function onPill(e) {
+      if (e.target !== host) return false;
+      for (const nodes of jobNodes.values()) {
+        const r = nodes.pill.getBoundingClientRect();
+        if (
+          e.clientX >= r.left &&
+          e.clientX <= r.right &&
+          e.clientY >= r.top &&
+          e.clientY <= r.bottom
+        )
+          return true;
+      }
+      return false;
     }
 
     function tapJob(id) {
-      const job = jobs.find((j) => j.id === id);
+      const job = notes.jobs.find((j) => j.id === id);
       if (!job) return;
-      if (job.finishedAt !== null) return dismissJob(job);
-      const anchor = job.regions[0] && findAnchor(job.regions[0]);
+      if (isSettled(job)) {
+        void call({ type: "dismiss", scope: notes.scope, id }).then(apply, () => {});
+        return;
+      }
+      const anchor = job.geometry.regions[0] && findAnchor(job.geometry.regions[0]);
       anchor?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }
-
-    function dismissJob(job) {
-      jobs = jobs.filter((j) => j !== job);
-      saveJobs(scope, jobs);
-      const nodes = jobNodes.get(job.id);
-      if (!nodes) return;
-      jobNodes.delete(job.id);
-      for (const el of elementsOf(nodes)) el.classList.add("leaving");
-      nodes.group.remove();
-      window.setTimeout(() => {
-        for (const el of elementsOf(nodes)) el.remove();
-      }, 350);
     }
 
     let frame = 0;
@@ -526,64 +513,64 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     function paint() {
       frame = 0;
       fitToDocument();
-      const here = jobs.filter((job) => job.path === location.pathname);
+      const here = notes.jobs.filter((job) => job.geometry.path === location.pathname);
       for (const [id, nodes] of jobNodes) {
         if (here.some((job) => job.id === id)) continue;
-        nodes.group.remove();
-        for (const el of elementsOf(nodes)) el.remove();
         jobNodes.delete(id);
+        nodes.group.remove();
+        for (const el of elementsOf(nodes)) el.classList.add("leaving");
+        window.setTimeout(() => {
+          for (const el of elementsOf(nodes)) el.remove();
+        }, 350);
       }
       for (const job of here) paintJob(job);
     }
 
     function paintJob(job) {
+      const { strokes, regions, stickers: ghosts } = job.geometry;
       let nodes = jobNodes.get(job.id);
       if (!nodes) {
         const group = document.createElementNS(SVG_NS, "g");
         const ghost = document.createElementNS(SVG_NS, "g");
         ghost.setAttribute("class", "ghost");
-        for (const stroke of job.strokes) {
+        for (const stroke of strokes) {
           const path = strokePath();
           drawPath(path, stroke);
           ghost.append(path);
         }
         group.append(ghost);
         jobsSvg.append(group);
-        const boxes = job.regions.map(() => document.createElement("div"));
+        const boxes = regions.map(() => document.createElement("div"));
         const pill = document.createElement("div");
         pill.innerHTML = `<span class="icon"></span><span class="text"></span><span class="hint"></span>`;
-        const stickers = job.stickers.map((ghosted) => {
+        const stickers = ghosts.map((ghosted) => {
           const el = document.createElement("div");
           el.className = "sticker ghosted";
           const label = document.createElement("span");
           label.textContent = ghosted.label;
-          if (ghosted.image) {
-            const img = document.createElement("img");
-            img.src = ghosted.image;
-            el.append(img);
-          }
           el.append(label);
           el.style.width = `${ghosted.box.width}px`;
           el.style.height = `${ghosted.box.height}px`;
           return el;
         });
         nodes = { group, ghost, boxes, stickers, pill, flashUntil: null };
-        pill.dataset.job = job.id;
-        pill.addEventListener("click", () => tapJob(job.id));
+        pill.addEventListener("pointerup", (e) => {
+          if (e.isTrusted) tapJob(job.id);
+        });
         pins.append(...boxes);
         stack.append(pill);
         stickersLayer.prepend(...stickers);
         jobNodes.set(job.id, nodes);
       }
-      const { state, text } = job.view;
-      const settled = state === "done" || state === "failed";
+      const { state, text } = job;
+      const settled = isSettled(job);
       if (settled && nodes.flashUntil === null) {
         nodes.flashUntil = Date.now() + 1500;
         window.setTimeout(wake, 1550);
       }
       const flashing = nodes.flashUntil !== null && Date.now() < nodes.flashUntil;
 
-      const first = job.regions[0];
+      const first = regions[0];
       const shift = first ? anchorShift(first) : { x: 0, y: 0 };
       const showGhost = !settled && shift !== null && (!first || !drifted(first));
       nodes.group.style.display = showGhost ? "" : "none";
@@ -591,12 +578,12 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       nodes.stickers.forEach((el, i) => {
         el.style.display = showGhost ? "" : "none";
         if (!shift) return;
-        const { box } = job.stickers[i];
+        const { box } = ghosts[i];
         el.style.left = `${box.x + shift.x}px`;
         el.style.top = `${box.y + shift.y}px`;
       });
       nodes.boxes.forEach((box, i) => {
-        const rect = (!settled || flashing) && locate(job.regions[i]);
+        const rect = (!settled || flashing) && locate(regions[i]);
         box.style.display = rect ? "" : "none";
         if (rect) placeBox(box, rect, settled ? `${state} flash` : state);
       });
@@ -619,6 +606,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       ["touchstart", blockStylusScroll, capture],
       ["touchmove", blockStylusScroll, capture],
       ["resize", wake, undefined],
+      ["pageshow", rehydrate, undefined],
     ];
     for (const [type, listener, options] of listeners)
       window.addEventListener(type, listener, options);
@@ -646,20 +634,14 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       send: () => void send(),
       undo,
       reference,
-      jobs: applyJobs,
-      rescope,
+      apply,
+      rehydrate,
       unmount,
     };
 
     fitToDocument();
     wake();
-    void call({ type: "hello" }).then(
-      (hello) => {
-        rescope(hello.scope);
-        applyJobs(hello.jobs);
-      },
-      () => {},
-    );
+    rehydrate();
   }
 
   function newId() {
@@ -671,7 +653,15 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
   }
 
   function boxOf(item) {
-    return item.kind === "stroke" ? bounds(item.stroke) : item.sticker.box;
+    if (item.kind === "ref") return item.sticker.box;
+    const box = bounds(item.stroke);
+    const half = item.width / 2;
+    return {
+      x: box.x - half,
+      y: box.y - half,
+      width: box.width + item.width,
+      height: box.height + item.width,
+    };
   }
 
   function boundsOfItems(items) {
@@ -706,13 +696,6 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     return { x: vv.pageLeft, y: vv.pageTop, width: vv.width, height: vv.height };
   }
 
-  function mostlyInside(outer, inner) {
-    const w = Math.min(outer.x + outer.width, inner.x + inner.width) - Math.max(outer.x, inner.x);
-    const h = Math.min(outer.y + outer.height, inner.y + inner.height) - Math.max(outer.y, inner.y);
-    if (w <= 0 || h <= 0) return false;
-    return (w * h) / Math.max(1, inner.width * inner.height) >= 0.85;
-  }
-
   function contains(outer, inner) {
     const slack = 1;
     return (
@@ -731,52 +714,8 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     return { x: 0, y, width, height };
   }
 
-  async function shrink(src, width = 360) {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const scale = Math.min(1, width / img.naturalWidth);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.7);
-  }
-
   function nextPaint() {
     return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  }
-
-  function loadJobs(scope) {
-    if (!scope) return [];
-    try {
-      const saved = JSON.parse(localStorage.getItem(`${JOBS_KEY}:${scope}`) ?? "[]");
-      if (!Array.isArray(saved)) return [];
-      return saved.map((job) => ({
-        ...job,
-        path: job.path ?? "/",
-        stickers: (job.stickers ?? []).map((sticker) => ({ ...sticker, image: null })),
-        view: { id: job.id, state: "waiting", text: "Checking…" },
-        finishedAt: null,
-      }));
-    } catch {
-      return [];
-    }
-  }
-
-  // Only geometry goes to page storage: the page can read it, so REF images stay in memory.
-  function saveJobs(scope, jobs) {
-    if (!scope) return;
-    const saved = jobs.map(({ id, path, regions, strokes, stickers }) => ({
-      id,
-      path,
-      regions,
-      strokes,
-      stickers: stickers.map(({ box, label }) => ({ box, label })),
-    }));
-    try {
-      localStorage.setItem(`${JOBS_KEY}:${scope}`, JSON.stringify(saved));
-    } catch {}
   }
 
   function strokePath() {
