@@ -102,7 +102,7 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     for (scope, jobs) in T3PencilNotes.byScope {
       let orphans = jobs.filter { !$0.acknowledged && $0.owner == me }
       guard !orphans.isEmpty else { continue }
-      for file in orphans.flatMap(\.files) { try? FileManager.default.removeItem(at: file) }
+      // React Native may still be copying these PNGs; it deletes them itself once it has.
       T3PencilNotes.byScope[scope] = jobs.filter { $0.acknowledged || $0.owner != me }
       T3PencilNotes.changed(scope)
     }
