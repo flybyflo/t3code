@@ -14,10 +14,11 @@ import { convertPastedImagesToAttachments } from "../../lib/composerImages";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useDeviceType } from "../../native/native-layout-metrics";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
+import { threadComposerErrorsAtom } from "../../state/thread-composer-error";
+import { enqueueThreadOutboxMessage, threadOutboxManager } from "../../state/thread-outbox";
 import { useEnvironmentThread } from "../../state/threads";
 import { scheduleUnusedComposerAttachmentCleanup } from "../../state/use-composer-drafts";
-import { pencilJobViews, type PencilJob } from "./pencilJobs";
+import { pencilJobViews, settlePencilJobs, type PencilJob, type PencilJobView } from "./pencilJobs";
 import { PENCIL_REFERENCE_PANE_WIDTH } from "./PencilReferencePane";
 import { pencilNoteImageUris, pencilNoteMessage, type PencilNote } from "./pencilNote";
 
@@ -27,6 +28,15 @@ const pencilJobsByThreadKeyAtom = Atom.make<Readonly<Record<string, ReadonlyArra
 ).pipe(Atom.keepAlive);
 
 const NO_JOBS: ReadonlyArray<PencilJob> = [];
+const NO_QUEUED: ReadonlyArray<{ readonly messageId: string }> = [];
+
+/** Records finished notes' results, so they outlive their runs in the thread window. */
+function settleSavedPencilJobs(threadKey: string, views: ReadonlyArray<PencilJobView>) {
+  const all = appAtomRegistry.get(pencilJobsByThreadKeyAtom);
+  const settled = settlePencilJobs(all[threadKey] ?? NO_JOBS, views);
+  if (settled !== null)
+    appAtomRegistry.set(pencilJobsByThreadKeyAtom, { ...all, [threadKey]: settled });
+}
 
 function savePencilJob(threadKey: string, job: PencilJob) {
   const all = appAtomRegistry.get(pencilJobsByThreadKeyAtom);
@@ -39,6 +49,19 @@ function savePencilJob(threadKey: string, job: PencilJob) {
   });
 }
 
+/** The note's PNGs live in the app's caches until they are copied into attachments. */
+async function deletePencilNoteFiles(note: PencilNote) {
+  const { File } = await import("expo-file-system");
+  for (const uri of pencilNoteImageUris(note)) {
+    try {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    } catch (error) {
+      console.warn("Failed to remove a Pencil note image", uri, error);
+    }
+  }
+}
+
 /**
  * Queues the note as the thread's next message through the outbox, like a queued composer send,
  * so it waits behind a running turn instead of steering it. The composer draft is never touched.
@@ -48,7 +71,9 @@ async function sendPencilNote(
   note: PencilNote,
 ): Promise<MessageId> {
   const uris = pencilNoteImageUris(note);
-  const { attachments, error } = await convertPastedImagesToAttachments({ uris });
+  const { attachments, error } = await convertPastedImagesToAttachments({ uris }).finally(
+    () => void deletePencilNoteFiles(note),
+  );
   // The message numbers its images, so a missing one would point the agent at the wrong picture.
   if (attachments.length !== uris.length) {
     scheduleUnusedComposerAttachmentCleanup(attachments);
@@ -94,22 +119,41 @@ export function usePencilNotes(input: {
   const projection = Option.getOrNull(
     useEnvironmentThread(watched === null ? null : environmentId, watched).data,
   );
+  const queued =
+    useAtomValue(threadOutboxManager.queuedMessagesByThreadKeyAtom)[threadKey ?? ""] ?? NO_QUEUED;
+  const composerError = useAtomValue(threadComposerErrorsAtom)[threadKey ?? ""];
   const resolve = useMessages();
-  const views = pencilJobViews(jobs, projection, resolve);
+  const views = pencilJobViews(
+    {
+      jobs,
+      thread: projection,
+      outbox: {
+        queuedMessageIds: queued.map((message) => message.messageId),
+        error: composerError,
+      },
+    },
+    resolve,
+  );
   const [referenceOpen, setReferenceOpen] = useState(false);
   // Streamed text re-renders often while the pill's sentence stays the same.
   const pushed = useRef<string | null>(null);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the overlay in the native webview paints job states
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the overlay in the native webview paints job states, and a finished note keeps its result after its run or error is gone
   useEffect(() => {
+    if (threadKey === null) return;
+    settleSavedPencilJobs(threadKey, views);
+    // The list is the whole truth for this thread, so an empty one clears the page's old notes.
     const payload = JSON.stringify(views);
-    if (views.length === 0 || payload === pushed.current) return;
+    if (payload === pushed.current) return;
     pushed.current = payload;
     void webView.current?.setPencilJobs(views);
-  }, [views, webView]);
+  }, [threadKey, views, webView]);
 
   const onPencilNote = (note: PencilNote) => {
-    if (thread === null || threadKey === null) return;
+    if (thread === null || threadKey === null) {
+      void deletePencilNoteFiles(note);
+      return;
+    }
     savePencilJob(threadKey, { id: note.id, phase: "sending" });
     sendPencilNote({ environmentId, threadId: thread }, note).then(
       (messageId) => savePencilJob(threadKey, { id: note.id, phase: "sent", messageId }),
@@ -125,18 +169,17 @@ export function usePencilNotes(input: {
   const referenceShown = thread !== null && referenceOpen;
   return {
     enabled: thread !== null,
-    webViewProps:
-      thread === null
-        ? {}
-        : {
-            pencilEnabled: true,
-            onPencilNote,
-            // The reference pane sits beside the page, so the page gives up that width.
-            style: referenceShown ? { marginRight: PENCIL_REFERENCE_PANE_WIDTH } : undefined,
-          },
+    webViewProps: {
+      pencilEnabled: thread !== null,
+      // The page keeps each note's geometry under this key, so another thread's notes stay apart.
+      pencilScope: threadKey ?? "",
+      onPencilNote,
+      // The reference pane sits beside the page, so the page gives up that width.
+      style: referenceShown ? { marginRight: PENCIL_REFERENCE_PANE_WIDTH } : undefined,
+    },
     /** A loaded page starts with no job states; call on each navigation report. */
     onNavigation: (navigation: { readonly loading: boolean }) => {
-      if (navigation.loading || views.length === 0) return;
+      if (navigation.loading || thread === null) return;
       pushed.current = JSON.stringify(views);
       void webView.current?.setPencilJobs(views);
     },

@@ -58,6 +58,7 @@ const NativeTunnelWebView = requireNativeView<
     ) => void;
     readonly onPageScroll: (event: NativeSyntheticEvent<{ y: number }>) => void;
     readonly pencilEnabled?: boolean;
+    readonly pencilScope?: string;
     readonly onPencilNote?: (event: NativeSyntheticEvent<PencilNote>) => void;
   }
 >("T3PreviewTunnel");
@@ -73,6 +74,7 @@ export function TunnelWebView({
   onAccess,
   topInset,
   pencilEnabled,
+  pencilScope,
   onPencilNote,
   ...props
 }: ViewProps & {
@@ -104,6 +106,8 @@ export function TunnelWebView({
   readonly onScrollDirection?: (direction: "up" | "down") => void;
   /** iOS only: the page takes Pencil ink and reports each squeezed note. */
   readonly pencilEnabled?: boolean;
+  /** iOS only: keeps the page's stored notes apart per thread. */
+  readonly pencilScope?: string;
   readonly onPencilNote?: (note: PencilNote) => void;
 }) {
   const scrollY = useRef(0);
@@ -116,8 +120,13 @@ export function TunnelWebView({
         environmentId={environmentId}
         url={url}
         {...(Platform.OS === "ios" ? { topInset: topInset ?? 0 } : {})}
-        {...(Platform.OS === "ios" && pencilEnabled
-          ? { pencilEnabled, onPencilNote: ({ nativeEvent }) => onPencilNote?.(nativeEvent) }
+        {...(Platform.OS === "ios"
+          ? {
+              // Always set, so turning it off reaches the view instead of leaving the old value.
+              pencilEnabled: pencilEnabled ?? false,
+              pencilScope: pencilScope ?? "",
+              onPencilNote: ({ nativeEvent }) => onPencilNote?.(nativeEvent),
+            }
           : {})}
         onAccessRequest={({ nativeEvent }) => {
           void readPreviewTunnelUrl(environmentId).then((tunnelUrl) => {

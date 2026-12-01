@@ -5,6 +5,7 @@
   const JOBS_KEY = "pencil-overlay:jobs";
   const MAX_SHOTS = 6;
   const SCREEN_MARGIN = 48;
+  const TOO_MANY_AREAS = "Too many marked areas: send them as separate notes";
 
   const STYLE = `
 :host { all: initial; }
@@ -93,7 +94,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
 
   function mount() {
     const host = document.createElement("pencil-overlay");
-    const shadow = host.attachShadow({ mode: "open" });
+    const shadow = host.attachShadow({ mode: "closed" });
     shadow.innerHTML = `
     <style>${STYLE}</style>
     <div class="root">
@@ -119,7 +120,11 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     let sending = false;
     let draftId = newId();
     let lastStrokeEnd = 0;
-    let jobs = loadJobs();
+    // Geometry lives in page storage under the thread's scope, which native names on mount.
+    let scope = null;
+    let jobs = [];
+    // The app's latest full list, kept for jobs whose geometry isn't added yet.
+    let latestViews = null;
 
     const isOurs = (e) => e.composedPath().includes(host);
     const toDoc = (e) => ({
@@ -178,7 +183,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     }
 
     function onPointerMove(e) {
-      if (!drawing || e.pointerId !== drawing.pointerId) return;
+      if (!e.isTrusted || !drawing || e.pointerId !== drawing.pointerId) return;
       e.preventDefault();
       e.stopPropagation();
       for (const ev of e.getCoalescedEvents?.() ?? [e]) {
@@ -196,7 +201,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
 
     function onPointerUp(e) {
       const d = drawing;
-      if (!d || e.pointerId !== d.pointerId) return;
+      if (!e.isTrusted || !d || e.pointerId !== d.pointerId) return;
       e.preventDefault();
       e.stopPropagation();
       drawing = null;
@@ -227,7 +232,11 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     function removeDraftItems(items) {
       for (const item of items) {
         if (item.kind === "stroke") item.path.remove();
-        else item.sticker.el.remove();
+        else {
+          item.sticker.el.remove();
+          // Native holds the snip until it is sent or let go; releasing a sent one is a no-op.
+          void call({ type: "release", refId: item.sticker.refId }).catch(() => {});
+        }
       }
       draft = draft.filter((item) => !items.includes(item));
       draftId = newId();
@@ -241,7 +250,10 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
 
     // x, y, width and height are in document coordinates.
     function reference({ refId, image, x, y, width, height }) {
-      if (sending) return;
+      if (sending) {
+        void call({ type: "release", refId }).catch(() => {});
+        return;
+      }
       const el = document.createElement("div");
       el.className = "sticker";
       const img = document.createElement("img");
@@ -383,6 +395,13 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
         const areas = allVisible
           ? [visible]
           : groups.map((group) => captureArea(boundsOfItems(group)));
+        // Areas span the page's width from x 0 and one screen's height, so no mark may fall outside.
+        const contained =
+          allVisible || groups.every((group, i) => contains(areas[i], boundsOfItems(group)));
+        if (groups.length > MAX_SHOTS || !contained) {
+          showStatus(TOO_MANY_AREAS, "failed");
+          return;
+        }
         root.classList.add("capturing");
         await nextPaint();
         const { captureIds } = await call(
@@ -432,7 +451,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
             };
           }),
         );
-        jobs.push({
+        const job = {
           id,
           path: location.pathname,
           regions,
@@ -440,8 +459,12 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
           stickers: ghostStickers,
           view,
           finishedAt: null,
-        });
-        saveJobs(jobs);
+        };
+        jobs.push(job);
+        // The app may have pushed this job's state while the thumbnails decoded.
+        const pushed = latestViews?.find((v) => v.id === id);
+        if (pushed) applyView(job, pushed);
+        saveJobs(scope, jobs);
         removeDraftItems(items);
         status.hidden = true;
       } catch (err) {
@@ -455,14 +478,30 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     // A job the app doesn't know is gone, the way the relay used to forget finished notes.
     function applyJobs(views) {
       if (!views) return;
+      latestViews = views;
       const byId = new Map(views.map((view) => [view.id, view]));
       jobs = jobs.filter((job) => byId.has(job.id));
-      for (const job of jobs) {
-        job.view = byId.get(job.id);
-        const settled = job.view.state === "done" || job.view.state === "failed";
-        job.finishedAt = settled ? (job.finishedAt ?? Date.now()) : null;
-      }
-      saveJobs(jobs);
+      for (const job of jobs) applyView(job, byId.get(job.id));
+      saveJobs(scope, jobs);
+      wake();
+    }
+
+    function applyView(job, view) {
+      job.view = view;
+      const settled = view.state === "done" || view.state === "failed";
+      job.finishedAt = settled ? (job.finishedAt ?? Date.now()) : null;
+    }
+
+    // Swaps in another scope's stored notes; the app pushes that thread's states next.
+    // Notes sent before the first scope arrived belong to it.
+    function rescope(next) {
+      if (next === scope) return;
+      const unscoped = scope === null ? jobs : [];
+      scope = next;
+      jobs = loadJobs(scope);
+      const known = new Set(jobs.map((job) => job.id));
+      jobs.push(...unscoped.filter((job) => !known.has(job.id)));
+      saveJobs(scope, jobs);
       wake();
     }
 
@@ -486,7 +525,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       const job = jobs.find((j) => j.id === id);
       if (!job || job.finishedAt === null) return;
       jobs = jobs.filter((j) => j !== job);
-      saveJobs(jobs);
+      saveJobs(scope, jobs);
       const nodes = jobNodes.get(id);
       if (!nodes) return;
       jobNodes.delete(id);
@@ -534,11 +573,14 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
         const stickers = job.stickers.map((ghosted) => {
           const el = document.createElement("div");
           el.className = "sticker ghosted";
-          const img = document.createElement("img");
-          img.src = ghosted.image;
           const label = document.createElement("span");
           label.textContent = ghosted.label;
-          el.append(img, label);
+          if (ghosted.image) {
+            const img = document.createElement("img");
+            img.src = ghosted.image;
+            el.append(img);
+          }
+          el.append(label);
           el.style.width = `${ghosted.box.width}px`;
           el.style.height = `${ghosted.box.height}px`;
           return el;
@@ -618,11 +660,24 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       delete window.__pencil;
     }
 
-    window.__pencil = { send: () => void send(), undo, reference, jobs: applyJobs, unmount };
+    window.__pencil = {
+      send: () => void send(),
+      undo,
+      reference,
+      jobs: applyJobs,
+      rescope,
+      unmount,
+    };
 
     fitToDocument();
     wake();
-    void call({ type: "jobs" }).then(applyJobs, () => {});
+    void call({ type: "hello" }).then(
+      (hello) => {
+        rescope(hello.scope);
+        applyJobs(hello.jobs);
+      },
+      () => {},
+    );
   }
 
   function newId() {
@@ -658,7 +713,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       const fits =
         current &&
         box.y + box.height - current.top <= document.documentElement.clientHeight - SCREEN_MARGIN;
-      if (current && (fits || groups.length === MAX_SHOTS)) current.items.push(item);
+      if (current && fits) current.items.push(item);
       else groups.push({ top: box.y, items: [item] });
     }
     return groups.map((group) => group.items);
@@ -681,6 +736,16 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     const h = Math.min(outer.y + outer.height, inner.y + inner.height) - Math.max(outer.y, inner.y);
     if (w <= 0 || h <= 0) return false;
     return (w * h) / Math.max(1, inner.width * inner.height) >= 0.85;
+  }
+
+  function contains(outer, inner) {
+    const slack = 1;
+    return (
+      inner.x >= outer.x - slack &&
+      inner.y >= outer.y - slack &&
+      inner.x + inner.width <= outer.x + outer.width + slack &&
+      inner.y + inner.height <= outer.y + outer.height + slack
+    );
   }
 
   function captureArea(box) {
@@ -707,14 +772,15 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }
 
-  function loadJobs() {
+  function loadJobs(scope) {
+    if (!scope) return [];
     try {
-      const saved = JSON.parse(localStorage.getItem(JOBS_KEY) ?? "[]");
+      const saved = JSON.parse(localStorage.getItem(`${JOBS_KEY}:${scope}`) ?? "[]");
       if (!Array.isArray(saved)) return [];
       return saved.map((job) => ({
         ...job,
         path: job.path ?? "/",
-        stickers: job.stickers ?? [],
+        stickers: (job.stickers ?? []).map((sticker) => ({ ...sticker, image: null })),
         view: { id: job.id, state: "waiting", text: "Checking…" },
         finishedAt: null,
       }));
@@ -723,16 +789,18 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     }
   }
 
-  function saveJobs(jobs) {
+  // Only geometry goes to page storage: the page can read it, so REF images stay in memory.
+  function saveJobs(scope, jobs) {
+    if (!scope) return;
     const saved = jobs.map(({ id, path, regions, strokes, stickers }) => ({
       id,
       path,
       regions,
       strokes,
-      stickers,
+      stickers: stickers.map(({ box, label }) => ({ box, label })),
     }));
     try {
-      localStorage.setItem(JOBS_KEY, JSON.stringify(saved));
+      localStorage.setItem(`${JOBS_KEY}:${scope}`, JSON.stringify(saved));
     } catch {}
   }
 

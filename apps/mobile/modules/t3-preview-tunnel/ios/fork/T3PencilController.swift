@@ -34,17 +34,33 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     return source
   }()
 
+  /// How long a note may go unmentioned in the app's job list before its pill is dropped.
+  private static let acknowledgeTimeout: Duration = .seconds(10)
+
   private weak var host: T3TunnelWebView?
   private weak var webView: WKWebView?
   private var enabled = false
   private var installed: Installed?
   private var feedback: UICanvasFeedbackGenerator?
   private var dropTarget: UIView?
-  private var captures: [String: UIImage] = [:]
+  /// Names the page storage the overlay keeps its notes' geometry in, one per thread.
+  private var scope = ""
+  /// Bumped when a document commits or Pencil turns off, which ends any capture in flight.
+  private var generation = 0
+  private var captured: Captured?
+  /// REF snips dropped on the page and not sent yet.
+  private var placedSnips: Set<String> = []
   /// The app's job states, nil until it pushes the first list.
   private var jobs: [T3PencilJob]?
   /// Notes sent to JavaScript that its job list doesn't include yet.
   private var unacknowledged: [String] = []
+
+  /// Screenshots belong to the document and address they were taken of.
+  private struct Captured {
+    let generation: Int
+    let url: URL?
+    let images: [String: UIImage]
+  }
 
   /// What enabling changed, so disabling can put it back.
   private struct Installed {
@@ -59,9 +75,20 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     self.host = host
   }
 
+  isolated deinit {
+    for observer in installed?.observers ?? [] { NotificationCenter.default.removeObserver(observer) }
+    releasePlacedSnips()
+  }
+
   func setEnabled(_ enabled: Bool) {
     self.enabled = enabled
     if enabled { install() } else { uninstall() }
+  }
+
+  func setScope(_ scope: String) {
+    guard scope != self.scope else { return }
+    self.scope = scope
+    callOverlay("window.__pencil?.rescope(scope)", arguments: ["scope": scope])
   }
 
   func attach(_ webView: WKWebView) {
@@ -69,12 +96,32 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     install()
   }
 
+  /// A new document replaced the page, and with it the overlay's draft.
+  func didCommit() {
+    invalidateCapture()
+    releasePlacedSnips()
+  }
+
   func setJobs(_ jobs: [T3PencilJob]) {
     let known = Set(jobs.map(\.id))
     unacknowledged.removeAll { known.contains($0) }
     self.jobs = jobs
+    pushJobs()
+  }
+
+  private func pushJobs() {
     guard let views = jobViews() else { return }
     callOverlay("window.__pencil?.jobs(views)", arguments: ["views": views])
+  }
+
+  private func invalidateCapture() {
+    generation += 1
+    captured = nil
+  }
+
+  private func releasePlacedSnips() {
+    for id in placedSnips { T3PencilSnip.live[id] = nil }
+    placedSnips = []
   }
 
   private func install() {
@@ -113,6 +160,8 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
   }
 
   private func uninstall() {
+    invalidateCapture()
+    releasePlacedSnips()
     guard let installed else { return }
     self.installed = nil
     for observer in installed.observers { NotificationCenter.default.removeObserver(observer) }
@@ -205,6 +254,7 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
         of: CGSize(width: width, height: width * image.size.height / max(image.size.width, 1)))
       ?? image
     let jpeg = scaled.jpegData(compressionQuality: 0.85) ?? Data()
+    placedSnips.insert(snip.id)
     callOverlay(
       "window.__pencil?.reference(detail)",
       arguments: [
@@ -249,7 +299,8 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
           switch type {
           case "capture": try await capture(json)
           case "send": try send(json)
-          case "jobs": jobViews() ?? NSNull()
+          case "hello": ["scope": scope, "jobs": (jobViews() as Any?) ?? NSNull()] as [String: Any]
+          case "release": release(json["refId"] as? String)
           default: throw T3PencilError("Unknown message \(type)")
           }
         let data = try JSONSerialization.data(withJSONObject: reply, options: .fragmentsAllowed)
@@ -262,8 +313,24 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
 
   private func capture(_ json: [String: Any]) async throws -> [String: Any] {
     guard let host, let webView else { throw T3PencilError("The page is gone") }
-    captures = [:]
-    if json["mode"] as? String == "visible" { return ["captureIds": [try await snapshot()]] }
+    invalidateCapture()
+    let owner = generation
+    let url = webView.url
+    let pageChanged = T3PencilError("The page changed while capturing. Send again.")
+    var images: [String: UIImage] = [:]
+    func snapshot() async throws -> String {
+      let image = try await webView.takeSnapshot(configuration: nil)
+      guard generation == owner else { throw pageChanged }
+      let id = UUID().uuidString
+      images[id] = image
+      return id
+    }
+
+    if json["mode"] as? String == "visible" {
+      let id = try await snapshot()
+      captured = Captured(generation: owner, url: url, images: images)
+      return ["captureIds": [id]]
+    }
     let areas = (json["areas"] as? [[String: Any]] ?? []).map { area in
       CGRect(
         x: (area["x"] as? NSNumber)?.doubleValue ?? 0,
@@ -276,6 +343,7 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     let scrollView = webView.scrollView
     let saved = (zoom: scrollView.zoomScale, offset: scrollView.contentOffset)
     let cover = UIImageView(image: try await webView.takeSnapshot(configuration: nil))
+    guard generation == owner else { throw pageChanged }
     cover.frame = webView.frame
     host.insertSubview(cover, aboveSubview: webView)
 
@@ -286,6 +354,10 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     scrollView.setZoomScale(base, animated: false)
     if zoomed { try? await Task.sleep(for: .milliseconds(350)) }
     for area in areas {
+      guard generation == owner else {
+        failure = pageChanged
+        break
+      }
       let top = -scrollView.adjustedContentInset.top
       let maxY = max(
         top,
@@ -302,61 +374,88 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
       }
     }
 
-    scrollView.setZoomScale(saved.zoom, animated: false)
-    scrollView.setContentOffset(saved.offset, animated: false)
-    try? await Task.sleep(for: .milliseconds(150))
-    if scrollView.zoomScale != saved.zoom { scrollView.setZoomScale(saved.zoom, animated: false) }
-    if scrollView.contentOffset != saved.offset {
+    // A document that replaced this one keeps its own scroll position.
+    if generation == owner {
+      scrollView.setZoomScale(saved.zoom, animated: false)
       scrollView.setContentOffset(saved.offset, animated: false)
+      try? await Task.sleep(for: .milliseconds(150))
+    }
+    if generation == owner {
+      if scrollView.zoomScale != saved.zoom { scrollView.setZoomScale(saved.zoom, animated: false) }
+      if scrollView.contentOffset != saved.offset {
+        scrollView.setContentOffset(saved.offset, animated: false)
+      }
     }
     UIView.animate(
       withDuration: 0.2, animations: { cover.alpha = 0 },
       completion: { _ in cover.removeFromSuperview() })
 
     if let failure { throw failure }
+    guard generation == owner else { throw pageChanged }
+    captured = Captured(generation: owner, url: url, images: images)
     return ["captureIds": ids]
   }
 
-  private func snapshot() async throws -> String {
-    guard let webView else { throw T3PencilError("The page is gone") }
-    let image = try await webView.takeSnapshot(configuration: nil)
-    let id = UUID().uuidString
-    captures[id] = image
-    return id
+  private func release(_ refId: String?) -> Any {
+    guard let refId, placedSnips.remove(refId) != nil else { return NSNull() }
+    T3PencilSnip.live[refId] = nil
+    return NSNull()
   }
 
   private func send(_ json: [String: Any]) throws -> [String: Any] {
     guard let host, let webView, let id = json["id"] as? String else {
       throw T3PencilError("The page is gone")
     }
-    let shots: [[String: Any]] = try (json["shots"] as? [[String: Any]] ?? []).map { shot -> [String: Any] in
-      guard let captureId = shot["captureId"] as? String,
-        let image = captures.removeValue(forKey: captureId)
-      else { throw T3PencilError("Screenshot went missing") }
-      guard let png = image.pngData() else { throw T3PencilError("Could not encode the screenshot") }
-      return [
-        "uri": try Self.write(png).absoluteString,
-        "width": image.size.width * image.scale,
-        "height": image.size.height * image.scale,
-        "scrollY": shot["scrollY"] as? NSNumber ?? 0,
-        "target": Self.target(shot["target"]),
-      ]
+    let captured = self.captured
+    self.captured = nil
+    // A note describes one document at one address; a page that moved on mid-capture sends nothing.
+    guard let captured, captured.generation == generation, captured.url == webView.url else {
+      throw T3PencilError("The page changed while capturing. Send again.")
     }
-    let placements = json["references"] as? [[String: Any]] ?? []
-    let snips = try placements.map { placement in
-      guard let refId = placement["refId"] as? String, let snip = T3PencilSnip.live[refId] else {
-        throw T3PencilError("Reference image went missing")
+    var written: [URL] = []
+    func write(_ png: Data) throws -> String {
+      let file = try Self.write(png)
+      written.append(file)
+      return file.absoluteString
+    }
+    let shots: [[String: Any]]
+    let snips: [(snip: T3PencilSnip, target: Any?)]
+    let references: [[String: Any]]
+    do {
+      shots = try (json["shots"] as? [[String: Any]] ?? []).map { shot -> [String: Any] in
+        guard let captureId = shot["captureId"] as? String,
+          let image = captured.images[captureId]
+        else { throw T3PencilError("Screenshot went missing") }
+        guard let png = image.pngData() else {
+          throw T3PencilError("Could not encode the screenshot")
+        }
+        return [
+          "uri": try write(png),
+          "width": image.size.width * image.scale,
+          "height": image.size.height * image.scale,
+          "scrollY": shot["scrollY"] as? NSNumber ?? 0,
+          "target": Self.target(shot["target"]),
+        ]
       }
-      return (snip: snip, target: placement["target"])
-    }
-    let references: [[String: Any]] = try snips.map { snip, target in
-      [
-        "refId": snip.id,
-        "uri": try Self.write(snip.png).absoluteString,
-        "sourceUrl": snip.sourceUrl,
-        "styles": snip.styles,
-        "target": Self.target(target),
-      ]
+      let placements = json["references"] as? [[String: Any]] ?? []
+      snips = try placements.map { placement in
+        guard let refId = placement["refId"] as? String, let snip = T3PencilSnip.live[refId] else {
+          throw T3PencilError("Reference image went missing")
+        }
+        return (snip: snip, target: placement["target"])
+      }
+      references = try snips.map { snip, target in
+        [
+          "refId": snip.id,
+          "uri": try write(snip.png),
+          "sourceUrl": snip.sourceUrl,
+          "styles": snip.styles,
+          "target": Self.target(target),
+        ]
+      }
+    } catch {
+      for file in written { try? FileManager.default.removeItem(at: file) }
+      throw error
     }
     let viewport = json["viewport"] as? [String: Any]
     host.onPencilNote([
@@ -370,8 +469,18 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
       "shots": shots,
       "references": references,
     ])
-    for (snip, _) in snips { T3PencilSnip.live[snip.id] = nil }
+    for (snip, _) in snips {
+      T3PencilSnip.live[snip.id] = nil
+      placedSnips.remove(snip.id)
+    }
     unacknowledged.append(id)
+    // A note whose event never reached JavaScript would otherwise say "Sending…" forever.
+    Task { [weak self] in
+      try? await Task.sleep(for: Self.acknowledgeTimeout)
+      guard let self, let index = unacknowledged.firstIndex(of: id) else { return }
+      unacknowledged.remove(at: index)
+      pushJobs()
+    }
     return ["id": id, "state": "waiting", "text": "Sending…"]
   }
 

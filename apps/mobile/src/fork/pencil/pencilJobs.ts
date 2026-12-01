@@ -7,12 +7,6 @@ import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
-/** A note the overlay handed over, keyed by the overlay's job id. */
-export type PencilJob =
-  | { readonly id: string; readonly phase: "sending" }
-  | { readonly id: string; readonly phase: "sent"; readonly messageId: string }
-  | { readonly id: string; readonly phase: "failed"; readonly reason: string };
-
 export type PencilJobState = "waiting" | "working" | "done" | "failed";
 
 /** What `setPencilJobs` paints on the page for one job. */
@@ -21,6 +15,20 @@ export interface PencilJobView {
   readonly state: PencilJobState;
   readonly text: string;
 }
+
+/**
+ * A note the overlay handed over, keyed by the overlay's job id. A sent note keeps the last
+ * done or failed view it reached, for when its run drops out of the thread's window.
+ */
+export type PencilJob =
+  | { readonly id: string; readonly phase: "sending" }
+  | {
+      readonly id: string;
+      readonly phase: "sent";
+      readonly messageId: string;
+      readonly settled?: PencilJobView;
+    }
+  | { readonly id: string; readonly phase: "failed"; readonly reason: string };
 
 export interface PencilThread {
   readonly runs: ReadonlyArray<
@@ -44,15 +52,28 @@ const STATE_BY_RUN_STATUS: Record<OrchestrationV2RunStatus, PencilJobState> = {
   rolled_back: "failed",
 };
 
+/** The thread outbox as far as a note cares: what it still holds, and its latest error. */
+export interface PencilOutbox {
+  readonly queuedMessageIds: ReadonlyArray<string>;
+  /** The thread's composer error, which names the message the outbox dropped for good. */
+  readonly error: { readonly messageId: string | null; readonly message: string } | undefined;
+}
+
 const MAX_TEXT_LENGTH = 140;
 
-/** Each job's state, read from the run that took its message. */
+const isSettled = (view: PencilJobView) => view.state === "done" || view.state === "failed";
+
+/** Each job's state, read from the run that took its message, else from the outbox. */
 export function pencilJobViews(
-  jobs: ReadonlyArray<PencilJob>,
-  thread: PencilThread | null,
+  input: {
+    readonly jobs: ReadonlyArray<PencilJob>;
+    readonly thread: PencilThread | null;
+    readonly outbox: PencilOutbox;
+  },
   resolve: MessageResolver = m,
 ): ReadonlyArray<PencilJobView> {
-  return jobs.map((job): PencilJobView => {
+  const { thread, outbox } = input;
+  return input.jobs.map((job): PencilJobView => {
     if (job.phase === "sending") {
       return { id: job.id, state: "waiting", text: resolve(msg("Sending…")) };
     }
@@ -61,6 +82,16 @@ export function pencilJobViews(
     }
     const run = thread?.runs.find((candidate) => candidate.userMessageId === job.messageId);
     if (run === undefined) {
+      if (job.settled !== undefined) return job.settled;
+      // A retryable failure leaves the message queued; only a dropped one has failed.
+      const { error } = outbox;
+      if (
+        error !== undefined &&
+        error.messageId === job.messageId &&
+        !outbox.queuedMessageIds.includes(job.messageId)
+      ) {
+        return { id: job.id, state: "failed", text: error.message };
+      }
       return { id: job.id, state: "waiting", text: resolve(msg("Waiting for the agent.")) };
     }
     const state = STATE_BY_RUN_STATUS[run.status];
@@ -96,6 +127,26 @@ export function pencilJobViews(
         };
     }
   });
+}
+
+/**
+ * The jobs with each sent note's latest done or failed view recorded, or null when nothing
+ * changed. `views` come from `pencilJobViews`, matched by job id.
+ */
+export function settlePencilJobs(
+  jobs: ReadonlyArray<PencilJob>,
+  views: ReadonlyArray<PencilJobView>,
+): ReadonlyArray<PencilJob> | null {
+  const viewsById = new Map(views.map((view) => [view.id, view]));
+  let changed = false;
+  const next = jobs.map((job): PencilJob => {
+    const view = viewsById.get(job.id);
+    if (job.phase !== "sent" || view === undefined || !isSettled(view)) return job;
+    if (job.settled?.state === view.state && job.settled.text === view.text) return job;
+    changed = true;
+    return { ...job, settled: view };
+  });
+  return changed ? next : null;
 }
 
 const SENTENCE_ENDS = new Set([".", "!", "?"]);

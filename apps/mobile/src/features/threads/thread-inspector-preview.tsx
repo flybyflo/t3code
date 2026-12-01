@@ -56,7 +56,7 @@ export function ThreadInspectorPreview(props: {
       <InspectorContentScope>
         {target.type === "localPreview" && target.url ? (
           <LocalPreviewScreen
-            key={`${target.environmentId}:${target.url}`}
+            key={`${target.environmentId}:${target.threadId}:${target.url}`}
             environmentId={EnvironmentId.make(target.environmentId)}
             url={target.url}
             threadId={target.threadId}

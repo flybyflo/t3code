@@ -40,8 +40,12 @@ public final class T3PreviewTunnelModule: Module {
         view.reload()
       }.runOnQueue(.main)
 
-      Prop("pencilEnabled") { (view: T3TunnelWebView, enabled: Bool) in
-        view.pencil.setEnabled(enabled)
+      Prop("pencilEnabled") { (view: T3TunnelWebView, enabled: Bool?) in
+        view.pencil.setEnabled(enabled ?? false)
+      }
+
+      Prop("pencilScope") { (view: T3TunnelWebView, scope: String?) in
+        view.pencil.setScope(scope ?? "")
       }
 
       AsyncFunction("setPencilJobs") { (view: T3TunnelWebView, jobs: [T3PencilJob]) in

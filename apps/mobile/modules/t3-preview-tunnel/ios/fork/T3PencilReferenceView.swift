@@ -3,7 +3,8 @@ import UIKit
 import WebKit
 
 /// A part of a reference site, snipped with the Pencil. It lives from its chip until the note
-/// that carries it is sent, or until its chip is dropped anywhere but the page.
+/// that carries it is sent, or until it is let go: its chip dropped anywhere but the page, its
+/// sticker removed, its page left, or the pane closed with the chip still in it.
 @MainActor
 final class T3PencilSnip {
   static let dragBegan = Notification.Name("T3PencilSnipDragBegan")
@@ -53,6 +54,8 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   private var snipStart: CGPoint?
   private var hintShown = false
   private var observations: [NSKeyValueObservation] = []
+  /// Snips whose chips still sit in the pane.
+  private var chipSnips: Set<String> = []
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -88,6 +91,11 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
       web.observe(\.canGoForward) { [weak self] _, _ in self?.reportNavigation() },
     ]
     keepPencilForSnipping()
+  }
+
+  isolated deinit {
+    releaseShield?.cancel()
+    for id in chipSnips { T3PencilSnip.live[id] = nil }
   }
 
   override func layoutSubviews() {
@@ -247,6 +255,7 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     chip.addInteraction(UIDragInteraction(delegate: self))
     chip.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
     addSubview(chip)
+    chipSnips.insert(snip.id)
     UIView.animate(
       withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0
     ) {
@@ -280,6 +289,7 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   ) {
     NotificationCenter.default.post(name: T3PencilSnip.dragEnded, object: nil)
     guard let chip = interaction.view as? ChipView else { return }
+    chipSnips.remove(chip.snip.id)
     if operation != .copy { T3PencilSnip.live[chip.snip.id] = nil }
     UIView.animate(
       withDuration: 0.25,
