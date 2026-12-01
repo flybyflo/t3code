@@ -1,9 +1,8 @@
-export interface PencilTarget {
+interface PencilTarget {
   readonly selector: string;
   readonly label: string;
 }
 
-/** What the native preview reports when the Pencil is squeezed; images are file:// PNGs. */
 export interface PencilNote {
   readonly id: string;
   readonly url: string;
@@ -25,7 +24,6 @@ export interface PencilNote {
   }>;
 }
 
-/** The note's images in the order the message numbers them: page screenshots, then references. */
 export function pencilNoteImageUris(note: PencilNote): ReadonlyArray<string> {
   return [...note.shots.map((shot) => shot.uri), ...note.references.map((ref) => ref.uri)];
 }

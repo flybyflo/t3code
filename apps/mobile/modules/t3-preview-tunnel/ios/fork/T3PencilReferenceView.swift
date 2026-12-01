@@ -2,9 +2,6 @@ import ExpoModulesCore
 import UIKit
 import WebKit
 
-/// A part of a reference site, snipped with the Pencil. It lives from its chip until the note
-/// that carries it is sent, or until it is let go: its chip dropped anywhere but the page, its
-/// sticker removed, its page left, or the pane closed with the chip still in it.
 @MainActor
 final class T3PencilSnip {
   static let dragBegan = Notification.Name("T3PencilSnipDragBegan")
@@ -24,7 +21,6 @@ final class T3PencilSnip {
     self.sourceUrl = sourceUrl
   }
 
-  /// The chip shows the snip at this size, and the page's sticker starts at the same size.
   var chipImageSize: CGSize {
     let width = min(220, max(120, image.size.width))
     return CGSize(width: width, height: width * image.size.height / max(image.size.width, 1))
@@ -35,8 +31,6 @@ final class T3PencilSnip {
   }
 }
 
-/// The REF pane: another site in a plain webview with its own throwaway data store. Fingers
-/// browse it; a Pencil marquee snips part of it into a chip that drags onto the preview.
 final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInteractionDelegate {
   let onNavigationChange = EventDispatcher()
 
@@ -54,7 +48,6 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   private var snipStart: CGPoint?
   private var hintShown = false
   private var observations: [NSKeyValueObservation] = []
-  /// Snips whose chips still sit in the pane.
   private var chipSnips: Set<String> = []
 
   required init(appContext: AppContext? = nil) {
@@ -119,17 +112,13 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     web.load(URLRequest(url: url))
   }
 
-  /// Opens `input`, even when it is the address already showing.
   func navigate(_ input: String) {
     guard let url = Self.address(for: input) else { return }
     web.load(URLRequest(url: url))
   }
 
   func goBack() { web.goBack() }
-  func goForward() { web.goForward() }
-  func reload() { web.reload() }
 
-  /// An address as typed, or a web search for anything that doesn't look like one.
   private static func address(for input: String) -> URL? {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return nil }
@@ -169,8 +158,6 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     keepPencilForSnipping()
   }
-
-  // MARK: Snipping
 
   @objc private func hovering(_ gesture: UIHoverGestureRecognizer) {
     let hovering = gesture.state == .began || gesture.state == .changed
@@ -245,8 +232,6 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     showChip(for: snip, at: convert(area, from: web))
   }
 
-  // MARK: Chips
-
   private func showChip(for snip: T3PencilSnip, at frame: CGRect) {
     let size = snip.chipImageSize
     let chip = ChipView(snip: snip)
@@ -282,7 +267,6 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     NotificationCenter.default.post(name: T3PencilSnip.dragBegan, object: nil)
   }
 
-  /// A chip dropped on the page became its sticker; dropped anywhere else, it is thrown away.
   func dragInteraction(
     _ interaction: UIDragInteraction, session: UIDragSession,
     didEndWith operation: UIDropOperation
@@ -290,7 +274,8 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     NotificationCenter.default.post(name: T3PencilSnip.dragEnded, object: nil)
     guard let chip = interaction.view as? ChipView else { return }
     chipSnips.remove(chip.snip.id)
-    if operation != .copy { T3PencilSnip.live[chip.snip.id] = nil }
+    let droppedOnPage = operation == .copy
+    if !droppedOnPage { T3PencilSnip.live[chip.snip.id] = nil }
     UIView.animate(
       withDuration: 0.25,
       animations: {
@@ -315,10 +300,8 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
 
   private static let stylesScript = """
     const vv = window.visualViewport;
-    const s = vv ? vv.scale : 1;
-    const ox = vv ? vv.offsetLeft : 0;
-    const oy = vv ? vv.offsetTop : 0;
-    const r = { left: ox + x / s, top: oy + y / s, right: ox + (x + w) / s, bottom: oy + (y + h) / s };
+    const s = vv.scale;
+    const r = { left: vv.offsetLeft + x / s, top: vv.offsetTop + y / s, right: vv.offsetLeft + (x + w) / s, bottom: vv.offsetTop + (y + h) / s };
     const seen = new Set();
     for (let i = 0; i <= 6; i++) {
       for (let j = 0; j <= 6; j++) {
@@ -358,8 +341,6 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     """
 }
 
-/// Takes touches over the page only while the Pencil hovers near or touches it, so fingers
-/// still reach the webview and the Pencil draws a marquee instead of scrolling.
 private final class PencilShield: UIView {
   var pencilNearby = false
 

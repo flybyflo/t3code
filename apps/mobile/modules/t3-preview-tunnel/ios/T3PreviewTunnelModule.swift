@@ -67,14 +67,6 @@ public final class T3PreviewTunnelModule: Module {
       AsyncFunction("goBack") { (view: T3PencilReferenceView) in
         view.goBack()
       }.runOnQueue(.main)
-
-      AsyncFunction("goForward") { (view: T3PencilReferenceView) in
-        view.goForward()
-      }.runOnQueue(.main)
-
-      AsyncFunction("reload") { (view: T3PencilReferenceView) in
-        view.reload()
-      }.runOnQueue(.main)
     }
   }
 }

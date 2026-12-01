@@ -31,7 +31,6 @@ export interface TunnelWebViewRef {
   readonly goBack: () => Promise<void>;
   readonly goForward: () => Promise<void>;
   readonly reload: () => Promise<void>;
-  /** iOS with `pencilEnabled` only. */
   readonly setPencilJobs: (jobs: ReadonlyArray<PencilJobView>) => Promise<void>;
 }
 
@@ -104,9 +103,7 @@ export function TunnelWebView({
   readonly topInset?: number;
   /** Reported every few dozen points the page scrolls; "up" also at the top. */
   readonly onScrollDirection?: (direction: "up" | "down") => void;
-  /** iOS only: the page takes Pencil ink and reports each squeezed note. */
   readonly pencilEnabled?: boolean;
-  /** iOS only: keeps the page's stored notes apart per thread. */
   readonly pencilScope?: string;
   readonly onPencilNote?: (note: PencilNote) => void;
 }) {
@@ -122,7 +119,6 @@ export function TunnelWebView({
         {...(Platform.OS === "ios" ? { topInset: topInset ?? 0 } : {})}
         {...(Platform.OS === "ios"
           ? {
-              // Always set, so turning it off reaches the view instead of leaving the old value.
               pencilEnabled: pencilEnabled ?? false,
               pencilScope: pencilScope ?? "",
               onPencilNote: ({ nativeEvent }) => onPencilNote?.(nativeEvent),

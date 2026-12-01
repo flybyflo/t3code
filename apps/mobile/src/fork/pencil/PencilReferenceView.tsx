@@ -13,11 +13,8 @@ export interface PencilReferenceNavigation {
 export interface PencilReferenceViewRef {
   readonly loadUrl: (url: string) => Promise<void>;
   readonly goBack: () => Promise<void>;
-  readonly goForward: () => Promise<void>;
-  readonly reload: () => Promise<void>;
 }
 
-/** iOS only: a public site in its own non-persistent webview, where the Pencil snips references. */
 export const PencilReferenceView = requireNativeView<
   ViewProps & {
     readonly ref?: Ref<PencilReferenceViewRef>;

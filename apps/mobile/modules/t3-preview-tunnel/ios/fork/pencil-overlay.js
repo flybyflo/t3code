@@ -1,5 +1,3 @@
-// Pencil annotation overlay. Injected by T3PencilController into the "pencil" content world, so
-// the page's own scripts can't see `window.__pencil` or the native bridge.
 (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
   const JOBS_KEY = "pencil-overlay:jobs";
@@ -120,10 +118,8 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     let sending = false;
     let draftId = newId();
     let lastStrokeEnd = 0;
-    // Geometry lives in page storage under the thread's scope, which native names on mount.
     let scope = null;
     let jobs = [];
-    // The app's latest full list, kept for jobs whose geometry isn't added yet.
     let latestViews = null;
 
     const isOurs = (e) => e.composedPath().includes(host);
@@ -169,7 +165,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       const path = strokePath();
       layer.append(path);
       const first = toDoc(e);
-      const zoom = window.visualViewport?.scale ?? 1;
+      const zoom = window.visualViewport.scale;
       drawing = {
         pointerId: e.pointerId,
         points: [first],
@@ -234,11 +230,11 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
         if (item.kind === "stroke") item.path.remove();
         else {
           item.sticker.el.remove();
-          // Native holds the snip until it is sent or let go; releasing a sent one is a no-op.
           void call({ type: "release", refId: item.sticker.refId }).catch(() => {});
         }
       }
-      draft = draft.filter((item) => !items.includes(item));
+      const removed = new Set(items);
+      draft = draft.filter((item) => !removed.has(item));
       draftId = newId();
       wake();
     }
@@ -248,7 +244,6 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       if (last && !sending) removeDraftItems([last]);
     }
 
-    // x, y, width and height are in document coordinates.
     function reference({ refId, image, x, y, width, height }) {
       if (sending) {
         void call({ type: "release", refId }).catch(() => {});
@@ -388,14 +383,12 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
           );
 
         const shots = [];
-        const stickerTargets = new Map();
         const visible = visibleArea();
         const allVisible = items.every((item) => mostlyInside(visible, boxOf(item)));
         const groups = allVisible ? [items] : groupByScreen(items);
         const areas = allVisible
           ? [visible]
           : groups.map((group) => captureArea(boundsOfItems(group)));
-        // Areas span the page's width from x 0 and one screen's height, so no mark may fall outside.
         const contained =
           allVisible || groups.every((group, i) => contains(areas[i], boundsOfItems(group)));
         if (groups.length > MAX_SHOTS || !contained) {
@@ -414,10 +407,6 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
             item.kind === "stroke" ? [item.stroke] : [],
           );
           const notes = groupStrokes.filter((stroke) => !onSticker(stroke[0]));
-          for (const item of group) {
-            if (item.kind === "ref")
-              stickerTargets.set(item.sticker, stickerTarget(item.sticker, strokes));
-          }
           shots.push({
             captureId: captureIds[i],
             scrollY: areas[i].y,
@@ -426,7 +415,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
         });
         const references = stickers.map((sticker) => ({
           refId: sticker.refId,
-          target: stickerTargets.get(sticker) ?? null,
+          target: stickerTarget(sticker, strokes),
         }));
 
         showStatus("Sending…");
@@ -461,7 +450,6 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
           finishedAt: null,
         };
         jobs.push(job);
-        // The app may have pushed this job's state while the thumbnails decoded.
         const pushed = latestViews?.find((v) => v.id === id);
         if (pushed) applyView(job, pushed);
         saveJobs(scope, jobs);
@@ -474,8 +462,6 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       }
     }
 
-    // `views` is the app's list of job states, or null before the app has said anything yet.
-    // A job the app doesn't know is gone, the way the relay used to forget finished notes.
     function applyJobs(views) {
       if (!views) return;
       latestViews = views;
@@ -492,8 +478,6 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
       job.finishedAt = settled ? (job.finishedAt ?? Date.now()) : null;
     }
 
-    // Swaps in another scope's stored notes; the app pushes that thread's states next.
-    // Notes sent before the first scope arrived belong to it.
     function rescope(next) {
       if (next === scope) return;
       const unscoped = scope === null ? jobs : [];
@@ -510,25 +494,23 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
 
     function tappedJob(e) {
       const hit = e.composedPath().find((node) => node instanceof HTMLElement && node.dataset.job);
-      return hit instanceof HTMLElement ? hit.dataset.job : undefined;
+      return hit?.dataset.job;
     }
 
     function tapJob(id) {
       const job = jobs.find((j) => j.id === id);
       if (!job) return;
-      if (job.finishedAt !== null) return dismissJob(id);
+      if (job.finishedAt !== null) return dismissJob(job);
       const anchor = job.regions[0] && findAnchor(job.regions[0]);
       anchor?.scrollIntoView({ block: "center", behavior: "smooth" });
     }
 
-    function dismissJob(id) {
-      const job = jobs.find((j) => j.id === id);
-      if (!job || job.finishedAt === null) return;
+    function dismissJob(job) {
       jobs = jobs.filter((j) => j !== job);
       saveJobs(scope, jobs);
-      const nodes = jobNodes.get(id);
+      const nodes = jobNodes.get(job.id);
       if (!nodes) return;
-      jobNodes.delete(id);
+      jobNodes.delete(job.id);
       for (const el of elementsOf(nodes)) el.classList.add("leaving");
       nodes.group.remove();
       window.setTimeout(() => {
@@ -721,13 +703,6 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
 
   function visibleArea() {
     const vv = window.visualViewport;
-    if (!vv)
-      return {
-        x: window.scrollX,
-        y: window.scrollY,
-        width: window.innerWidth,
-        height: window.innerHeight,
-      };
     return { x: vv.pageLeft, y: vv.pageTop, width: vv.width, height: vv.height };
   }
 

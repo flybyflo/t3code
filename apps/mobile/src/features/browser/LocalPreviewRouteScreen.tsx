@@ -44,7 +44,6 @@ export function LocalPreviewRouteScreen({ route }: LocalPreviewRouteScreenProps)
 export function LocalPreviewScreen(props: {
   readonly environmentId: EnvironmentId;
   readonly url: string;
-  /** The thread Pencil notes go to. */
   readonly threadId?: string;
   readonly onClose: () => void;
   readonly onMaximize?: (url: string) => void;

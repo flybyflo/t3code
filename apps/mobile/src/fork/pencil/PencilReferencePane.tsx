@@ -16,10 +16,8 @@ import {
   type PencilReferenceViewRef,
 } from "./PencilReferenceView";
 
-/** The page gives up this much of its width while the reference pane is open. */
 export const PENCIL_REFERENCE_PANE_WIDTH = "36%";
 
-/** Another site beside the preview, for snipping references with the Pencil. */
 export function PencilReferencePane(props: { readonly topInset: number }) {
   const gt = useGT();
   const { themeVariables } = useAppearancePreferences();
@@ -104,7 +102,6 @@ export function PencilReferencePane(props: { readonly topInset: number }) {
   );
 }
 
-/** The browser bar's button that shows or hides the reference pane, inked like its neighbors. */
 export function PencilReferenceToggle(props: {
   readonly open: boolean;
   readonly pageColor: string | null;

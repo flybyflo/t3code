@@ -17,8 +17,6 @@ private struct T3PencilError: LocalizedError {
   init(_ description: String) { errorDescription = description }
 }
 
-/// Pencil annotations on a tunnel webview: the overlay in its own content world, squeeze to send
-/// and double-tap to undo, finger-only scrolling, screenshots, and REF chips dropped on the page.
 @MainActor
 final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
   UIPencilInteractionDelegate, UIDropInteractionDelegate
@@ -34,7 +32,6 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     return source
   }()
 
-  /// How long a note may go unmentioned in the app's job list before its pill is dropped.
   private static let acknowledgeTimeout: Duration = .seconds(10)
 
   private weak var host: T3TunnelWebView?
@@ -43,26 +40,19 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
   private var installed: Installed?
   private var feedback: UICanvasFeedbackGenerator?
   private var dropTarget: UIView?
-  /// Names the page storage the overlay keeps its notes' geometry in, one per thread.
   private var scope = ""
-  /// Bumped when a document commits or Pencil turns off, which ends any capture in flight.
-  private var generation = 0
+  private var captureGeneration = 0
   private var captured: Captured?
-  /// REF snips dropped on the page and not sent yet.
   private var placedSnips: Set<String> = []
-  /// The app's job states, nil until it pushes the first list.
   private var jobs: [T3PencilJob]?
-  /// Notes sent to JavaScript that its job list doesn't include yet.
   private var unacknowledged: [String] = []
 
-  /// Screenshots belong to the document and address they were taken of.
   private struct Captured {
     let generation: Int
     let url: URL?
     let images: [String: UIImage]
   }
 
-  /// What enabling changed, so disabling can put it back.
   private struct Installed {
     let pencil: UIPencilInteraction
     let panTouchTypes: [NSNumber]
@@ -96,7 +86,6 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     install()
   }
 
-  /// A new document replaced the page, and with it the overlay's draft.
   func didCommit() {
     invalidateCapture()
     releasePlacedSnips()
@@ -115,7 +104,7 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
   }
 
   private func invalidateCapture() {
-    generation += 1
+    captureGeneration += 1
     captured = nil
   }
 
@@ -192,8 +181,6 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     return jobs.map { ["id": $0.id, "state": $0.state.rawValue, "text": $0.text] } + pending
   }
 
-  // MARK: Pencil gestures
-
   func pencilInteraction(
     _ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze
   ) {
@@ -211,8 +198,6 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     guard host?.window != nil else { return }
     callOverlay("window.__pencil?.undo()")
   }
-
-  // MARK: REF drop
 
   /// WKWebView's own drop handling would take the chip, so a clear view covers it during the drag.
   private func showDropTarget() {
@@ -282,8 +267,6 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
       width: rect.width / zoom, height: rect.height / zoom)
   }
 
-  // MARK: Bridge from the overlay
-
   func userContentController(
     _ userContentController: WKUserContentController,
     didReceive message: WKScriptMessage,
@@ -314,13 +297,13 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
   private func capture(_ json: [String: Any]) async throws -> [String: Any] {
     guard let host, let webView else { throw T3PencilError("The page is gone") }
     invalidateCapture()
-    let owner = generation
+    let owner = captureGeneration
     let url = webView.url
     let pageChanged = T3PencilError("The page changed while capturing. Send again.")
     var images: [String: UIImage] = [:]
     func snapshot() async throws -> String {
       let image = try await webView.takeSnapshot(configuration: nil)
-      guard generation == owner else { throw pageChanged }
+      guard captureGeneration == owner else { throw pageChanged }
       let id = UUID().uuidString
       images[id] = image
       return id
@@ -339,13 +322,12 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
         height: (area["height"] as? NSNumber)?.doubleValue ?? 0
       )
     }
-    // Scrolling to each area happens under a frozen picture of the page, so the user sees nothing move.
     let scrollView = webView.scrollView
     let saved = (zoom: scrollView.zoomScale, offset: scrollView.contentOffset)
-    let cover = UIImageView(image: try await webView.takeSnapshot(configuration: nil))
-    guard generation == owner else { throw pageChanged }
-    cover.frame = webView.frame
-    host.insertSubview(cover, aboveSubview: webView)
+    let frozenPage = UIImageView(image: try await webView.takeSnapshot(configuration: nil))
+    guard captureGeneration == owner else { throw pageChanged }
+    frozenPage.frame = webView.frame
+    host.insertSubview(frozenPage, aboveSubview: webView)
 
     var ids: [String] = []
     var failure: Error?
@@ -354,7 +336,7 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     scrollView.setZoomScale(base, animated: false)
     if zoomed { try? await Task.sleep(for: .milliseconds(350)) }
     for area in areas {
-      guard generation == owner else {
+      guard captureGeneration == owner else {
         failure = pageChanged
         break
       }
@@ -374,24 +356,23 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
       }
     }
 
-    // A document that replaced this one keeps its own scroll position.
-    if generation == owner {
+    if captureGeneration == owner {
       scrollView.setZoomScale(saved.zoom, animated: false)
       scrollView.setContentOffset(saved.offset, animated: false)
       try? await Task.sleep(for: .milliseconds(150))
     }
-    if generation == owner {
+    if captureGeneration == owner {
       if scrollView.zoomScale != saved.zoom { scrollView.setZoomScale(saved.zoom, animated: false) }
       if scrollView.contentOffset != saved.offset {
         scrollView.setContentOffset(saved.offset, animated: false)
       }
     }
     UIView.animate(
-      withDuration: 0.2, animations: { cover.alpha = 0 },
-      completion: { _ in cover.removeFromSuperview() })
+      withDuration: 0.2, animations: { frozenPage.alpha = 0 },
+      completion: { _ in frozenPage.removeFromSuperview() })
 
     if let failure { throw failure }
-    guard generation == owner else { throw pageChanged }
+    guard captureGeneration == owner else { throw pageChanged }
     captured = Captured(generation: owner, url: url, images: images)
     return ["captureIds": ids]
   }
@@ -408,8 +389,7 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     }
     let captured = self.captured
     self.captured = nil
-    // A note describes one document at one address; a page that moved on mid-capture sends nothing.
-    guard let captured, captured.generation == generation, captured.url == webView.url else {
+    guard let captured, captured.generation == captureGeneration, captured.url == webView.url else {
       throw T3PencilError("The page changed while capturing. Send again.")
     }
     var written: [URL] = []
@@ -474,7 +454,6 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
       placedSnips.remove(snip.id)
     }
     unacknowledged.append(id)
-    // A note whose event never reached JavaScript would otherwise say "Sending…" forever.
     Task { [weak self] in
       try? await Task.sleep(for: Self.acknowledgeTimeout)
       guard let self, let index = unacknowledged.firstIndex(of: id) else { return }
@@ -484,7 +463,6 @@ final class T3PencilController: NSObject, WKScriptMessageHandlerWithReply,
     return ["id": id, "state": "waiting", "text": "Sending…"]
   }
 
-  /// The overlay keeps each target's geometry for itself; the app only needs where to look.
   private static func target(_ value: Any?) -> Any {
     guard let target = value as? [String: Any], let selector = target["selector"] as? String,
       let label = target["label"] as? String

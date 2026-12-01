@@ -22,7 +22,6 @@ import { pencilJobViews, settlePencilJobs, type PencilJob, type PencilJobView } 
 import { PENCIL_REFERENCE_PANE_WIDTH } from "./PencilReferencePane";
 import { pencilNoteImageUris, pencilNoteMessage, type PencilNote } from "./pencilNote";
 
-// Kept for the app session, so a preview opened again repaints the notes it already sent.
 const pencilJobsByThreadKeyAtom = Atom.make<Readonly<Record<string, ReadonlyArray<PencilJob>>>>(
   {},
 ).pipe(Atom.keepAlive);
@@ -30,7 +29,6 @@ const pencilJobsByThreadKeyAtom = Atom.make<Readonly<Record<string, ReadonlyArra
 const NO_JOBS: ReadonlyArray<PencilJob> = [];
 const NO_QUEUED: ReadonlyArray<{ readonly messageId: string }> = [];
 
-/** Records finished notes' results, so they outlive their runs in the thread window. */
 function settleSavedPencilJobs(threadKey: string, views: ReadonlyArray<PencilJobView>) {
   const all = appAtomRegistry.get(pencilJobsByThreadKeyAtom);
   const settled = settlePencilJobs(all[threadKey] ?? NO_JOBS, views);
@@ -49,7 +47,6 @@ function savePencilJob(threadKey: string, job: PencilJob) {
   });
 }
 
-/** The note's PNGs live in the app's caches until they are copied into attachments. */
 async function deletePencilNoteFiles(note: PencilNote) {
   const { File } = await import("expo-file-system");
   for (const uri of pencilNoteImageUris(note)) {
@@ -62,10 +59,6 @@ async function deletePencilNoteFiles(note: PencilNote) {
   }
 }
 
-/**
- * Queues the note as the thread's next message through the outbox, like a queued composer send,
- * so it waits behind a running turn instead of steering it. The composer draft is never touched.
- */
 async function sendPencilNote(
   thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId },
   note: PencilNote,
@@ -74,7 +67,6 @@ async function sendPencilNote(
   const { attachments, error } = await convertPastedImagesToAttachments({ uris }).finally(
     () => void deletePencilNoteFiles(note),
   );
-  // The message numbers its images, so a missing one would point the agent at the wrong picture.
   if (attachments.length !== uris.length) {
     scheduleUnusedComposerAttachmentCleanup(attachments);
     throw new Error(error ?? m(msg("Could not read a pasted image.")));
@@ -98,11 +90,6 @@ async function sendPencilNote(
   return messageId;
 }
 
-/**
- * Pencil notes on a thread's localhost preview: on an iPad with a thread to send them to, the
- * webview takes Pencil ink, each note becomes a queued message, and its run's progress is painted
- * back onto the page.
- */
 export function usePencilNotes(input: {
   readonly environmentId: EnvironmentId;
   readonly threadId: string | undefined;
@@ -114,7 +101,6 @@ export function usePencilNotes(input: {
     Platform.OS === "ios" && pad && threadId !== undefined ? ThreadId.make(threadId) : null;
   const threadKey = thread === null ? null : scopedThreadKey(environmentId, thread);
   const jobs = useAtomValue(pencilJobsByThreadKeyAtom)[threadKey ?? ""] ?? NO_JOBS;
-  // Only a thread with notes in flight needs its live runs.
   const watched = jobs.length > 0 ? thread : null;
   const projection = Option.getOrNull(
     useEnvironmentThread(watched === null ? null : environmentId, watched).data,
@@ -135,17 +121,15 @@ export function usePencilNotes(input: {
     resolve,
   );
   const [referenceOpen, setReferenceOpen] = useState(false);
-  // Streamed text re-renders often while the pill's sentence stays the same.
-  const pushed = useRef<string | null>(null);
+  const lastPushedPayload = useRef<string | null>(null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the overlay in the native webview paints job states, and a finished note keeps its result after its run or error is gone
   useEffect(() => {
     if (threadKey === null) return;
     settleSavedPencilJobs(threadKey, views);
-    // The list is the whole truth for this thread, so an empty one clears the page's old notes.
     const payload = JSON.stringify(views);
-    if (payload === pushed.current) return;
-    pushed.current = payload;
+    if (payload === lastPushedPayload.current) return;
+    lastPushedPayload.current = payload;
     void webView.current?.setPencilJobs(views);
   }, [threadKey, views, webView]);
 
@@ -171,16 +155,13 @@ export function usePencilNotes(input: {
     enabled: thread !== null,
     webViewProps: {
       pencilEnabled: thread !== null,
-      // The page keeps each note's geometry under this key, so another thread's notes stay apart.
       pencilScope: threadKey ?? "",
       onPencilNote,
-      // The reference pane sits beside the page, so the page gives up that width.
       style: referenceShown ? { marginRight: PENCIL_REFERENCE_PANE_WIDTH } : undefined,
     },
-    /** A loaded page starts with no job states; call on each navigation report. */
     onNavigation: (navigation: { readonly loading: boolean }) => {
       if (navigation.loading || thread === null) return;
-      pushed.current = JSON.stringify(views);
+      lastPushedPayload.current = JSON.stringify(views);
       void webView.current?.setPencilJobs(views);
     },
     referenceOpen: referenceShown,
