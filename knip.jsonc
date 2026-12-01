@@ -124,6 +124,8 @@
         "scripts/generate-device-stream.mts",
         "src/features/devices/device-stream.browser.ts!",
         "src/features/browser/preview-stream.browser.ts!",
+        // Fork: the Pencil overlay ships as a pod resource that the webview injects.
+        "modules/t3-preview-tunnel/ios/fork/pencil-overlay.js!",
       ],
       // Fonts are configured as asset paths; Expo autolinks the native packages.
       "ignoreDependencies": [

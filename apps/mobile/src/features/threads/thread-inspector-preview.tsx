@@ -59,11 +59,13 @@ export function ThreadInspectorPreview(props: {
             key={`${target.environmentId}:${target.url}`}
             environmentId={EnvironmentId.make(target.environmentId)}
             url={target.url}
+            threadId={target.threadId}
             onClose={props.onClose}
             onMaximize={(url) => {
               props.onOpen({ ...target, url });
               navigation.navigate("ThreadLocalPreview", {
                 environmentId: target.environmentId,
+                threadId: target.threadId,
                 url,
               });
             }}
