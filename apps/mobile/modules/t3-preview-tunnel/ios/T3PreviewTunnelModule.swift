@@ -10,7 +10,7 @@ public final class T3PreviewTunnelModule: Module {
     }
 
     View(T3TunnelWebView.self) {
-      Events("onAccessRequest", "onNavigationChange", "onLoadError", "onPageScroll")
+      Events("onAccessRequest", "onNavigationChange", "onLoadError", "onPageScroll", "onPencilNote")
 
       Prop("environmentId") { (view: T3TunnelWebView, environmentId: String) in
         view.setEnvironment(environmentId)
@@ -38,6 +38,35 @@ public final class T3PreviewTunnelModule: Module {
 
       AsyncFunction("reload") { (view: T3TunnelWebView) in
         view.reload()
+      }.runOnQueue(.main)
+
+      Prop("pencilEnabled") { (view: T3TunnelWebView, enabled: Bool?) in
+        view.pencil.setEnabled(enabled ?? false)
+      }
+
+      Prop("pencilScope") { (view: T3TunnelWebView, scope: String?) in
+        view.pencil.setScope(scope ?? "")
+      }
+
+      AsyncFunction("setPencilJobs") {
+        (view: T3TunnelWebView, scope: String, jobs: [T3PencilJob]) in
+        MainActor.assumeIsolated { view.pencil.setJobs(scope: scope, jobs) }
+      }.runOnQueue(.main)
+    }
+
+    View(T3PencilReferenceView.self) {
+      Events("onNavigationChange")
+
+      Prop("url") { (view: T3PencilReferenceView, url: String) in
+        view.load(url)
+      }
+
+      AsyncFunction("loadUrl") { (view: T3PencilReferenceView, url: String) in
+        view.navigate(url)
+      }.runOnQueue(.main)
+
+      AsyncFunction("goBack") { (view: T3PencilReferenceView) in
+        view.goBack()
       }.runOnQueue(.main)
     }
   }

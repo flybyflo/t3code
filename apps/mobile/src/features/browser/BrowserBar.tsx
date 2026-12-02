@@ -339,7 +339,7 @@ type Ink = "light" | "dark";
 
 const StyledGlassView = withUniwind(GlassView, { style: { fromClassName: "className" } });
 
-function RoundButton(props: {
+export function RoundButton(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
   readonly ink: Ink;

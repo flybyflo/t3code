@@ -13,6 +13,8 @@ import { m } from "../../i18n/messages";
 import { useEnvironmentPreviewTunnelOff } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { PencilReferencePane, PencilReferenceToggle } from "../../fork/pencil/PencilReferencePane";
+import { usePencilNotes } from "../../fork/pencil/usePencilNotes";
 import { BrowserChrome } from "./BrowserBar";
 import { localPreviewUrlForDevice } from "./browserTabs";
 import { TunnelWebView, type TunnelNavigation, type TunnelWebViewRef } from "./TunnelWebView";
@@ -20,6 +22,7 @@ import { TunnelWebView, type TunnelNavigation, type TunnelWebViewRef } from "./T
 type LocalPreviewRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;
   readonly url: string;
+  readonly threadId?: string;
 }>;
 
 export function LocalPreviewRouteScreen({ route }: LocalPreviewRouteScreenProps) {
@@ -28,6 +31,7 @@ export function LocalPreviewRouteScreen({ route }: LocalPreviewRouteScreenProps)
     <LocalPreviewScreen
       environmentId={EnvironmentId.make(route.params.environmentId)}
       url={route.params.url}
+      threadId={route.params.threadId}
       onClose={() => navigation.goBack()}
     />
   );
@@ -40,6 +44,7 @@ export function LocalPreviewRouteScreen({ route }: LocalPreviewRouteScreenProps)
 export function LocalPreviewScreen(props: {
   readonly environmentId: EnvironmentId;
   readonly url: string;
+  readonly threadId?: string;
   readonly onClose: () => void;
   readonly onMaximize?: (url: string) => void;
 }) {
@@ -59,6 +64,7 @@ export function LocalPreviewScreen(props: {
   const [outdated, setOutdated] = useState(false);
   const [debug, setDebug] = useState<string | undefined>(undefined);
   const [unsupported, setUnsupported] = useState<string | null>(null);
+  const pencil = usePencilNotes({ environmentId, threadId: props.threadId, webView });
   // After a failed load the webview reports no URL, so the address stays on the one asked for.
   const current = (!failed && page?.url) || requested;
 
@@ -101,6 +107,13 @@ export function LocalPreviewScreen(props: {
           onSubmit: open,
           onMaximize: onMaximize ? () => onMaximize(current) : undefined,
           pageColor,
+          trailing: pencil.enabled ? (
+            <PencilReferenceToggle
+              open={pencil.referenceOpen}
+              pageColor={pageColor}
+              onPress={pencil.toggleReference}
+            />
+          ) : undefined,
         }}
       >
         {({ topInset, onScrollDirection }) => (
@@ -112,6 +125,7 @@ export function LocalPreviewScreen(props: {
               environmentId={environmentId}
               url={initialUrl}
               topInset={topInset}
+              {...pencil.webViewProps}
               onNavigationChange={(next) => {
                 if (next.loading) setFailed(false);
                 setPage(next);
@@ -129,6 +143,7 @@ export function LocalPreviewScreen(props: {
                 setFailed(true);
               }}
             />
+            {pencil.referenceOpen ? <PencilReferencePane topInset={topInset} /> : null}
             {tunnelOff ? (
               <View
                 className="absolute inset-0 items-center justify-center"
