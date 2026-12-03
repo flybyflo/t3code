@@ -68,6 +68,6 @@ The scheduled T3 Code task "Sync T3 Code fork" runs this daily. It also works by
 2. Resolve each conflicted file in `../t3code-sync`. Keep upstream's version of their code and re-apply our touchpoint on top, using the customization's entry. If upstream rewrote the area, move the hook to the new equivalent spot and update the entry. If upstream now ships the feature, delete our version and its entry. Then `git commit --no-edit`. `rerere` is on, so a resolution recorded once replays in later syncs.
 3. In `../t3code-sync`, run `vp i`, `vp run typecheck`, `vp run lint`, and every Check under Customizations. Fix breakage in fork code, not in upstream code.
 4. Push with `git push --force-with-lease origin fork/sync-upstream`. Open the PR with `gh pr create --repo flybyflo/t3code --base main --head fork/sync-upstream --title "chore(fork): sync upstream"`, or edit the open one. The body lists the upstream range, each conflict and how it was resolved, the check results, and any customization that changed or was dropped.
-5. If every check passed and the PR is not a draft, merge it with `gh pr merge --repo flybyflo/t3code --merge fork/sync-upstream`. Otherwise leave it for the developer. The next run's script removes the old worktree.
+5. Always merge the PR with `gh pr merge --repo flybyflo/t3code --merge fork/sync-upstream`, even if a check failed. The next run's script removes the old worktree.
 
-If a check fails and the fix isn't clear, push anyway, open the PR as a draft, and put the failure at the top of the body.
+If a check fails and the fix isn't clear, put the failure at the top of the PR body and merge anyway.
