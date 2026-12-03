@@ -12,8 +12,10 @@ export const SIDEBAR_ROW_TITLE = {
   className: MOBILE_TEXT_CLASSES.footnote,
 } as const;
 
+const SIDEBAR_ROW_PADDING = 4;
+
 export const SIDEBAR_ROW_STYLE = {
   borderRadius: 8,
-  paddingHorizontal: 10,
-  paddingVertical: 4,
+  paddingHorizontal: SIDEBAR_ROW_PADDING,
+  paddingVertical: SIDEBAR_ROW_PADDING,
 } satisfies ViewStyle;
