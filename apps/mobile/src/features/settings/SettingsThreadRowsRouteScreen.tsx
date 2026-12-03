@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  MOBILE_DEFAULT_STORED_LAYOUT,
+  DEFAULT_STORED_LAYOUT,
   SIDEBAR_ROW_ITEMS,
   findSidebarRowToken,
   insertSidebarRowSpacer,
@@ -28,6 +28,8 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { Sheet } from "../../components/ui/Sheet";
+import { SIDEBAR_ROW_STYLE, SIDEBAR_ROW_TITLE } from "../../fork/sidebar/sidebarDensity";
+import { useThreadRowLayoutDefaults } from "../../fork/sidebar/sidebarThreadRows";
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/time";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
@@ -55,17 +57,20 @@ const HOUR = 3_600_000;
  * The built-in sample threads: a working one with every item, a done one, and one with only a
  * project and a title.
  */
-function useSampleContent() {
+function useSampleContent(compactRows: boolean) {
   const gt = useGT();
   const m = useMessages();
-  const metrics = useThreadRowMetrics();
+  const metrics = useThreadRowMetrics(compactRows);
   // The working timer counts from the real clock, so it runs while the preview is open.
   const [workingSince] = useState(() => new Date(Date.now() - 4 * 60_000).toISOString());
   const title = gt("Add dynamic workflows to mobile", { $context: "sample thread title" });
   const full: ThreadRowItemContent = {
     environmentId: SAMPLE_ENVIRONMENT_ID,
     title,
-    titleClassName: "text-base font-t3-medium text-foreground",
+    titleClassName: cn(
+      compactRows ? SIDEBAR_ROW_TITLE.className : "text-base",
+      "font-t3-medium text-foreground",
+    ),
     project: {
       title: "t3code",
       projectIcon: { kind: "monogram", text: "T3", color: "blue" },
@@ -223,15 +228,17 @@ function HeightSketch(props: { readonly sameHeight: boolean }) {
 export function SettingsThreadRowsRouteScreen() {
   const gt = useGT();
   const insets = useSafeAreaInsets();
+  const defaults = useThreadRowLayoutDefaults();
+  const compactRows = defaults === DEFAULT_STORED_LAYOUT;
   const preferences = useAtomValue(mobilePreferencesAtom);
   const ready = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const save = useAtomCommand(saveMobilePreferences);
-  const sample = useSampleContent();
+  const sample = useSampleContent(compactRows);
   const [dragging, setDragging] = useState(false);
   const [formKey, setFormKey] = useState<string | null>(null);
   const layout = resolveSidebarRowLayout(
     AsyncResult.isSuccess(preferences) ? (preferences.value.threadRowLayout ?? {}) : {},
-    MOBILE_DEFAULT_STORED_LAYOUT,
+    defaults,
   );
   // The thread list does not track terminals, so the preview leaves them out as the list does.
   const rowLayout = withoutSidebarRowItem(layout, "terminals");
@@ -240,10 +247,8 @@ export function SettingsThreadRowsRouteScreen() {
     void save({
       transform: (current) => ({
         threadRowLayout: storedSidebarRowLayout(
-          change(
-            resolveSidebarRowLayout(current.threadRowLayout ?? {}, MOBILE_DEFAULT_STORED_LAYOUT),
-          ),
-          MOBILE_DEFAULT_STORED_LAYOUT,
+          change(resolveSidebarRowLayout(current.threadRowLayout ?? {}, defaults)),
+          defaults,
         ),
       }),
     });
@@ -277,9 +282,10 @@ export function SettingsThreadRowsRouteScreen() {
               <View
                 key={key}
                 className={cn(
-                  THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
+                  !compactRows && THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
                   index > 0 && "border-t border-border-subtle",
                 )}
+                style={compactRows ? SIDEBAR_ROW_STYLE : undefined}
               >
                 <ThreadRowLines
                   content={content}
@@ -359,7 +365,7 @@ export function SettingsThreadRowsRouteScreen() {
             label={gt("Reset to default")}
             tone="text"
             fullWidth
-            disabled={!ready || isDefaultSidebarRowLayout(layout, MOBILE_DEFAULT_STORED_LAYOUT)}
+            disabled={!ready || isDefaultSidebarRowLayout(layout, defaults)}
             onPress={() => {
               void save({ threadRowLayout: {} });
             }}

@@ -54,6 +54,14 @@ None yet. Use this template:
 - Check: `vp test run apps/mobile/src/fork/pencil/pencilJobs.test.ts apps/mobile/src/fork/pencil/pencilNote.test.ts`; manual on an iPad with a Pencil: open a thread's localhost preview. In the inspector, drag its left grip repeatedly, starting on either side of the seam. Try a short drag and a full-width drag. Scroll the docked page and check that its toolbar stays above the page at the same height. In Viewport, choose 16:9 and resize the inspector. A page that reports its viewport should still show 1920 × 1080. Choose Fit to screen to return to the pane's dimensions. Maximize the page and check that the controls are hidden. Use the bottom-right button to show and hide them. Open REF and drag the divider in the inspector and in full screen. Draw (a finger still scrolls), double-tap the Pencil to undo, squeeze to send. Snip a REF from the REF pane, drag it onto the page, draw an arrow from it to an element, squeeze. While the thread runs the note, its pill goes from waiting to working (the agent's latest sentence) to done (its summary). Visit the same path on another localhost port in the thread. Check that the note appears only on the original port.
 - Drop when: upstream ships Pencil annotations in the mobile preview.
 
+### Compact iPad thread sidebar
+
+- Why: fit more threads in the iPad sidebar and show the same project and machine details as the desktop list.
+- Code: `apps/mobile/src/fork/sidebar/`.
+- Upstream touchpoints: the mobile home list and thread row renderer use the sidebar presentation. `WorkspaceTabDock.ios.tsx` and `WorkspaceRootScreen.tsx` place the compact tab strip. The thread row settings and list share the default layout from `packages/client-runtime/src/threadRowLayout.ts`.
+- Check: open the sidebar alongside a conversation on iPad. Check that project and time appear above an idle thread's title, with machine and provider below it. Select a thread, search, filter by project and environment, create a thread, and switch tabs. In Settings, change the thread row layout and reset it. Check the list again in a narrow window.
+- Drop when: upstream offers a desktop-density thread sidebar for iPad.
+
 ## Upstream candidates
 
 - Handle iOS inspector resizing at the split-view seam and let the column expand to the available width after reserving 320 points for the main pane.

@@ -101,6 +101,11 @@ import {
   useThreadHostPressureNote,
 } from "./ThreadHostPressureIcon";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
+import {
+  isCompactThreadSidebar,
+  SIDEBAR_ROW_STYLE,
+  SIDEBAR_ROW_TITLE,
+} from "../../fork/sidebar/sidebarDensity";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
@@ -590,7 +595,8 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
 }) {
   const { pendingTask, onSelectPendingTask, onDeletePendingTask } = props;
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const titleTypography = useScaledTextRole("body");
+  const compact = isCompactThreadSidebar(props.pane === "sidebar");
+  const titleTypography = useScaledTextRole(compact ? SIDEBAR_ROW_TITLE.role : "body");
   const metadataTypography = useScaledTextRole("label");
   const projectIconSize = titleTypography.fontSize * 1.25 * fontScale;
   const machineIconSize = metadataTypography.fontSize * fontScale;
@@ -675,7 +681,8 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
         ) : null}
         <Text
           className={cn(
-            "flex-1 text-base font-t3-medium",
+            "flex-1 font-t3-medium",
+            compact ? SIDEBAR_ROW_TITLE.className : "text-base",
             selected
               ? selectedThreadRowColors.foregroundClassName
               : rowAppearance.foregroundClassName,
@@ -840,7 +847,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               interactionClassName={rowAppearance.interactionClassName}
               interactionOpacity={rowAppearance.interactionOpacity}
               onPress={() => onSelectPendingTask(pendingTask)}
-              style={rowAppearance.cardStyle}
+              style={[rowAppearance.cardStyle, compact && SIDEBAR_ROW_STYLE]}
             >
               {sidebarPane ? (
                 rowContent
@@ -923,7 +930,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
 }) {
   const { width: windowWidth } = useWindowDimensions();
-  const metrics = useThreadRowMetrics();
+  const compact = isCompactThreadSidebar(props.pane === "sidebar");
+  const metrics = useThreadRowMetrics(compact);
   const gt = useGT();
   const m = useMessages();
   const {
@@ -1026,10 +1034,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     },
     m,
   );
-  const rowAccessibilityLabel =
-    hostPressure === null
-      ? baseAccessibilityLabel
-      : `${baseAccessibilityLabel}, ${hostPressure.title}`;
+  const rowAccessibilityLabel = [
+    baseAccessibilityLabel,
+    compact && !rowLayout.hidden.some((token) => token.id === "projectName")
+      ? props.project?.title
+      : undefined,
+    compact && !rowLayout.hidden.some((token) => token.id === "environment")
+      ? props.environmentLabel
+      : undefined,
+    hostPressure?.title,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
@@ -1516,7 +1532,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     environmentId: thread.environmentId,
     title: thread.title,
     titleClassName: cn(
-      "text-base",
+      compact ? SIDEBAR_ROW_TITLE.className : "text-base",
       !recede && "font-t3-medium",
       selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
       isRegeneratingTitle && "opacity-55",
@@ -1660,7 +1676,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           close();
           selectThread();
         }}
-        style={rowAppearance.cardStyle}
+        style={[rowAppearance.cardStyle, compact && SIDEBAR_ROW_STYLE]}
       >
         {sidebarPane ? (
           fadedCardContent
@@ -1711,7 +1727,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           <View className="min-w-0 flex-1">
             <Text
               className={cn(
-                "text-base",
+                compact ? SIDEBAR_ROW_TITLE.className : "text-base",
                 selected
                   ? selectedThreadRowColors.foregroundClassName
                   : rowAppearance.mutedForegroundClassName,
@@ -1811,9 +1827,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 
 export type ThreadRowMetrics = ReturnType<typeof useThreadRowMetrics>;
 
-export function useThreadRowMetrics() {
+export function useThreadRowMetrics(compact = false) {
   const { fontScale } = useWindowDimensions();
-  const titleTypography = useScaledTextRole("body");
+  const titleTypography = useScaledTextRole(compact ? SIDEBAR_ROW_TITLE.role : "body");
   const metadataTypography = useScaledTextRole("label");
   // Android's nonlinear system text scaling can differ from the fontScale estimate.
   const [androidTitleLineHeight, setTitleLineHeight] = useState(
@@ -1822,6 +1838,7 @@ export function useThreadRowMetrics() {
   const titleLineHeight =
     Platform.OS === "android" ? androidTitleLineHeight : titleTypography.lineHeight * fontScale;
   return {
+    compact,
     titleLineHeight,
     metadataLineHeight: metadataTypography.lineHeight * fontScale,
     projectIconSize: titleTypography.fontSize * 1.25 * fontScale,
@@ -2149,7 +2166,11 @@ export function ThreadRowLines(props: {
         return (
           <View key={line}>
             <View
-              className={cn("flex-row gap-2", isTitleLine ? "items-start" : "mt-1 items-center")}
+              className={cn(
+                "flex-row gap-2",
+                isTitleLine ? "items-start" : "items-center",
+                !isTitleLine && (metrics.compact ? "mt-px" : "mt-1"),
+              )}
               style={{
                 // A kept line holds one line of metadata even when it has nothing to show.
                 minHeight: isTitleLine ? metrics.titleLineHeight : metrics.metadataLineHeight,

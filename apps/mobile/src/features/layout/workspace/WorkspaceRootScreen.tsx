@@ -50,6 +50,10 @@ import {
   useSystemWorkspaceTabBar,
 } from "./useSystemWorkspaceTabBar";
 import { openSettings } from "../../settings/settings-navigation";
+import {
+  sidebarTabStripBottomClearance,
+  useSidebarTabStrip,
+} from "../../../fork/sidebar/SidebarTabStrip";
 
 const TAB_TITLES = WORKSPACE_TAB_LABELS;
 
@@ -123,6 +127,9 @@ function WorkspaceRootContent() {
     />
   );
   const tab = state.tabs[settingsOpen ? "settings" : state.selectedTab];
+  const dockBottomClearance = useSidebarTabStrip()
+    ? sidebarTabStripBottomClearance
+    : workspaceDockBottomClearance;
   const bottomClearance =
     layout.variant === "medium" && !workspaceUsesColumns(state.selectedTab)
       ? workspaceDockBottomClearance({ bottomInset: insets.bottom, keyboardHeight })
@@ -130,7 +137,7 @@ function WorkspaceRootContent() {
         ? // The column's safe area holds the Duo's search toolbar, but not the sidebar's own tab bar.
           Math.max(insets.bottom + (sidebarPicker ? 64 : 0), keyboardHeight) + 16
         : compactTabs || deviceType === "pad"
-          ? workspaceDockBottomClearance({ bottomInset: insets.bottom, keyboardHeight })
+          ? dockBottomClearance({ bottomInset: insets.bottom, keyboardHeight })
           : Math.max(insets.bottom, keyboardHeight) +
             (systemTabBar || sidebarTabs || tab.searchMode !== "resting"
               ? sidebarPicker
