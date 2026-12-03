@@ -46,7 +46,7 @@ export function PencilReferencePane(props: { readonly topInset: number }) {
         {page?.canGoBack ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Back", { $context: "browser history" })}
+            accessibilityLabel={gt({ context: "browser history" })`Back`}
             onPress={() => void view.current?.goBack()}
             className="size-9 items-center justify-center"
           >
@@ -58,7 +58,7 @@ export function PencilReferencePane(props: { readonly topInset: number }) {
           </Pressable>
         ) : null}
         <TextInput
-          accessibilityLabel={gt("Reference address")}
+          accessibilityLabel={gt`Reference address`}
           value={draft ?? shown}
           onFocus={() => setDraft(shown)}
           onChangeText={setDraft}
@@ -68,7 +68,7 @@ export function PencilReferencePane(props: { readonly topInset: number }) {
             setDraft(null);
             open(value);
           }}
-          placeholder={gt("Open a site to borrow from")}
+          placeholder={gt`Open a site to borrow from`}
           placeholderTextColor={themeVariables["--color-foreground-muted"]}
           selectionColor={themeVariables["--color-primary"]}
           autoCapitalize="none"
@@ -84,10 +84,8 @@ export function PencilReferencePane(props: { readonly topInset: number }) {
         <View className="flex-1 justify-center">
           <EmptyState
             variant="plain"
-            title={gt("Snip a reference")}
-            detail={gt(
-              "Open another site, circle part of it with the Pencil, then drag the snip onto your page.",
-            )}
+            title={gt`Snip a reference`}
+            detail={gt`Open another site, circle part of it with the Pencil, then drag the snip onto your page.`}
           />
         </View>
       ) : (
@@ -113,7 +111,7 @@ export function PencilReferenceToggle(props: {
   return (
     <RoundButton
       icon="sidebar.right"
-      label={props.open ? gt("Hide reference site") : gt("Show reference site")}
+      label={props.open ? gt`Hide reference site` : gt`Show reference site`}
       ink={isDarkThemeColor(surface) ? "light" : "dark"}
       onPress={props.onPress}
     />
