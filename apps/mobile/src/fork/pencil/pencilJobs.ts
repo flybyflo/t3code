@@ -107,7 +107,7 @@ export function pencilJobViews(
           text:
             (run.queuePosition ?? 1) <= 1
               ? resolve(msg("Next up. Goes out when the agent is free."))
-              : resolve(msg("#{position} in the queue.", { position: run.queuePosition ?? 1 })),
+              : resolve(msg`#${{ position: run.queuePosition ?? 1 }} in the queue.`),
         };
       case "working":
         return { id: job.id, state, text: replyText || resolve(msg("The agent is on it.")) };
