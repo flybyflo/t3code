@@ -279,11 +279,8 @@ export function nativeInspectorColumnWidth(input: {
   readonly fraction: number;
 }) {
   const { viewportWidth } = input;
-  const maxWidth = Math.min(
-    viewportWidth * 0.6,
-    viewportWidth - input.horizontalSafeArea - INSPECTOR_MIN_MAIN_WIDTH,
-  );
-  return Math.max(260, Math.min(maxWidth, viewportWidth * input.fraction));
+  const maxWidth = viewportWidth - input.horizontalSafeArea - INSPECTOR_MIN_MAIN_WIDTH;
+  return Math.max(AUXILIARY_PANE_MIN_WIDTH, Math.min(maxWidth, viewportWidth * input.fraction));
 }
 
 export function deriveFileInspectorPaneLayout(input: {
