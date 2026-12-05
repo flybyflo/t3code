@@ -62,6 +62,17 @@ None yet. Use this template:
 - Check: open the sidebar alongside a conversation on iPad. Check that the visible space around the selected row's content looks even. Check that project and time appear above an idle thread's title, with machine and provider below it. Select a thread, search, filter by project and environment, create a thread, and switch tabs. In Settings, change the thread row layout and reset it. Check the list again in a narrow window.
 - Drop when: upstream offers a desktop-density thread sidebar for iPad.
 
+### iPad thread details panel
+
+- Why: make the iPad thread screen read like desktop. A details card sits beside the conversation, like desktop's right card, and the chat text is two points smaller, near desktop's 14px.
+- Code: `apps/mobile/src/fork/thread-panel/`. `ThreadPanelScope.tsx` decides where the panel goes, holds the hide/show choice for the app session, adds the header toggle, and lowers the base font size for the thread screen on a regular-width iPad. `ThreadDetailsPanel.tsx` shows these rows: the machine, the branch (opens the Git sheet with push, commit, and PR actions), changes vs the base branch (opens the review), linked PRs with their check status, the thread's automations with on/off switches, and usage limits. `threadPanelModel.ts` decides when the panel fits and works out the font size and the change counts. The panel shows only on a regular-width iPad when the thread column is at least 808 points wide. It hides while the native inspector is open, and on drafts and threads shown in the inspector. The Git rows read the same status query as the thread header. The automations row opens the environment's live scheduled task subscription, which the thread otherwise opens only for automation messages. The branch row opens the Git sheet, not the inspector column, so the panel stays visible.
+- Upstream touchpoints:
+  - `apps/mobile/src/features/threads/ThreadScreenHost.tsx`: `ThreadScreenOutlet` wraps the header and body in `ThreadPanelScope` and the screen in `ThreadPanelLayout`. Its test mocks the fork module.
+  - `apps/mobile/src/features/threads/ThreadHeader.tsx`: appends `useThreadPanelToggleAction()` to the bar's actions.
+  - `apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx`: exports `AppearancePreferencesOverride`, which provides a changed appearance to a subtree.
+- Check: `vp test run apps/mobile/src/fork/thread-panel/threadPanelModel.test.ts`; manual on an 11" iPad in landscape with the sidebar open: open a thread in a git worktree that has a linked PR and an automation. The panel appears at the top right with the machine, branch, changes, PR, automation, and usage rows. Chat body, headings, and composer text are visibly smaller than on a phone, and the sidebar is unchanged. Tap the header's sidebar button to hide the panel, open another thread (it stays hidden), and tap again to show it. Open the localhost preview or the files inspector: the panel and its button go away and come back when the inspector closes. Toggle an automation and check Settings > Scheduled tasks agrees. Tap the branch, changes, and PR rows. Put the app in a narrow Split View or Slide Over: there is no panel, no button, and phone-size text. On an iPhone nothing changes.
+- Drop when: upstream ships a thread details panel and desktop-density text on iPad.
+
 ## Upstream candidates
 
 - Handle iOS inspector resizing at the split-view seam and let the column expand to the available width after reserving 320 points for the main pane.
