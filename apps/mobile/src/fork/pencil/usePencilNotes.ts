@@ -25,7 +25,6 @@ import {
   type PencilJob,
   type PencilJobView,
 } from "./pencilJobs";
-import { PENCIL_REFERENCE_PANE_WIDTH } from "./PencilReferencePane";
 import { pencilNoteImageUris, pencilNoteMessage, type PencilNote } from "./pencilNote";
 
 const pencilJobsByThreadKeyAtom = Atom.make<Readonly<Record<string, ReadonlyArray<PencilJob>>>>(
@@ -182,7 +181,6 @@ export function usePencilNotes(input: {
       pencilEnabled: thread !== null,
       pencilScope: threadKey ?? "",
       onPencilNote,
-      style: referenceShown ? { marginRight: PENCIL_REFERENCE_PANE_WIDTH } : undefined,
     },
     referenceOpen: referenceShown,
     toggleReference: () => setReferenceOpen((open) => !open),

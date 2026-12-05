@@ -129,6 +129,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     });
     const draftStickers = () =>
       draft.flatMap((item) => (item.kind === "ref" ? [item.sticker] : []));
+    const currentPage = () => location.origin + location.pathname;
 
     let statusTimer = 0;
     function showStatus(text, kind = "info") {
@@ -434,7 +435,7 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
           shots,
           references,
           geometry: {
-            path: location.pathname,
+            page: currentPage(),
             regions,
             strokes,
             stickers: stickers.map((sticker, i) => ({ box: sticker.box, label: `REF ${i + 1}` })),
@@ -513,7 +514,8 @@ svg { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 214748
     function paint() {
       frame = 0;
       fitToDocument();
-      const here = notes.jobs.filter((job) => job.geometry.path === location.pathname);
+      const page = currentPage();
+      const here = notes.jobs.filter((job) => job.geometry.page === page);
       for (const [id, nodes] of jobNodes) {
         if (here.some((job) => job.id === id)) continue;
         jobNodes.delete(id);

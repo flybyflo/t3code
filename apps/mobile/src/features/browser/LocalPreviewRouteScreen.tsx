@@ -13,7 +13,8 @@ import { m } from "../../i18n/messages";
 import { useEnvironmentPreviewTunnelOff } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { PencilReferencePane, PencilReferenceToggle } from "../../fork/pencil/PencilReferencePane";
+import type { DockedViewportMode } from "../../fork/pencil/DockedPreviewViewport";
+import { PencilPreviewControls, PencilPreviewSplit } from "../../fork/pencil/PencilReferencePane";
 import { usePencilNotes } from "../../fork/pencil/usePencilNotes";
 import { BrowserChrome } from "./BrowserBar";
 import { localPreviewUrlForDevice } from "./browserTabs";
@@ -49,6 +50,7 @@ export function LocalPreviewScreen(props: {
   readonly onMaximize?: (url: string) => void;
 }) {
   const { environmentId, onMaximize } = props;
+  const inPane = onMaximize !== undefined;
   const gt = useGT();
   const initialUrl = forDevice(props.url);
   const environmentLabel =
@@ -64,7 +66,11 @@ export function LocalPreviewScreen(props: {
   const [outdated, setOutdated] = useState(false);
   const [debug, setDebug] = useState<string | undefined>(undefined);
   const [unsupported, setUnsupported] = useState<string | null>(null);
+  const [viewportMode, setViewportMode] = useState<DockedViewportMode>("fill");
   const pencil = usePencilNotes({ environmentId, threadId: props.threadId, webView });
+  const immersive = !inPane && pencil.enabled;
+  const tracksPageScroll = !inPane;
+  const paneViewportMode = inPane ? viewportMode : undefined;
   // After a failed load the webview reports no URL, so the address stays on the one asked for.
   const current = (!failed && page?.url) || requested;
 
@@ -90,13 +96,14 @@ export function LocalPreviewScreen(props: {
   return (
     // Full screen spans the Duo's rail, so it insets its own sides; the pane is inset already.
     <SafeAreaView
-      edges={onMaximize ? [] : ["left", "right"]}
+      edges={inPane ? [] : ["left", "right"]}
       style={{ flex: 1, backgroundColor: pageColor ?? themeVariables["--color-sheet-solid"] }}
     >
       <BrowserChrome
-        scrollsUnderBar
-        inPane={onMaximize !== undefined}
-        holdExpanded={failed}
+        scrollsUnderBar={tracksPageScroll}
+        inPane={inPane}
+        immersive={immersive}
+        holdExpanded={inPane || failed}
         bar={{
           url: current,
           editable: true,
@@ -107,43 +114,53 @@ export function LocalPreviewScreen(props: {
           onSubmit: open,
           onMaximize: onMaximize ? () => onMaximize(current) : undefined,
           pageColor,
-          trailing: pencil.enabled ? (
-            <PencilReferenceToggle
-              open={pencil.referenceOpen}
+          trailing: (
+            <PencilPreviewControls
+              enabled={pencil.enabled}
+              immersive={immersive}
+              viewportMode={paneViewportMode}
+              onViewportChange={setViewportMode}
+              referenceOpen={pencil.referenceOpen}
+              onToggleReference={pencil.toggleReference}
               pageColor={pageColor}
-              onPress={pencil.toggleReference}
             />
-          ) : undefined,
+          ),
         }}
       >
         {({ topInset, onScrollDirection }) => (
           <>
-            <TunnelWebView
-              key={environmentId}
-              ref={webView}
-              className="flex-1"
-              environmentId={environmentId}
-              url={initialUrl}
+            <PencilPreviewSplit
+              enabled={pencil.enabled}
               topInset={topInset}
-              {...pencil.webViewProps}
-              onNavigationChange={(next) => {
-                if (next.loading) setFailed(false);
-                setPage(next);
-              }}
-              onScrollDirection={onScrollDirection}
-              onAccess={(available) => setDisconnected(!available)}
-              onLoadError={(failure) => {
-                if (failure.unsupported) return setUnsupported(failure.description);
-                // A link to another port fails with that port's address, not the one typed earlier.
-                if (failure.url) setRequested(failure.url);
-                setDebug(failure.debug);
-                // Without a cause, a refused tunnel request reported through onAccess stands in.
-                if (failure.cause) setDisconnected(failure.cause === "environment");
-                setOutdated(failure.cause === "outdated");
-                setFailed(true);
-              }}
-            />
-            {pencil.referenceOpen ? <PencilReferencePane topInset={topInset} /> : null}
+              referenceOpen={pencil.referenceOpen}
+              viewportMode={paneViewportMode}
+            >
+              <TunnelWebView
+                key={environmentId}
+                ref={webView}
+                className="min-w-0 flex-1"
+                environmentId={environmentId}
+                url={initialUrl}
+                topInset={topInset}
+                {...pencil.webViewProps}
+                onNavigationChange={(next) => {
+                  if (next.loading) setFailed(false);
+                  setPage(next);
+                }}
+                onScrollDirection={tracksPageScroll ? onScrollDirection : undefined}
+                onAccess={(available) => setDisconnected(!available)}
+                onLoadError={(failure) => {
+                  if (failure.unsupported) return setUnsupported(failure.description);
+                  // A link to another port fails with that port's address, not the one typed earlier.
+                  if (failure.url) setRequested(failure.url);
+                  setDebug(failure.debug);
+                  // Without a cause, a refused tunnel request reported through onAccess stands in.
+                  if (failure.cause) setDisconnected(failure.cause === "environment");
+                  setOutdated(failure.cause === "outdated");
+                  setFailed(true);
+                }}
+              />
+            </PencilPreviewSplit>
             {tunnelOff ? (
               <View
                 className="absolute inset-0 items-center justify-center"
