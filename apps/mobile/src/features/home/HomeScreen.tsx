@@ -118,6 +118,8 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { ThreadListFilters } from "./ThreadListFilters";
+import { SidebarThreadListBar } from "../../fork/sidebar/SidebarThreadListBar";
+import { isCompactThreadSidebar } from "../../fork/sidebar/sidebarDensity";
 import { deriveHomeEmptyState } from "./home-empty-state";
 
 interface HomeScreenProps {
@@ -222,6 +224,9 @@ export function HomeScreen(props: HomeScreenProps) {
   const [initialScrollOffset] = useState(() => workspace?.getScrollOffset("threads") ?? 0);
   const primaryColumn = use(NativePrimaryColumnContext);
   const sidebarSurface = usePaneRole() === "sidebar" && primaryColumn !== null;
+  const compactSidebar = isCompactThreadSidebar(sidebarSurface);
+  const showsEnvironmentLabel =
+    compactSidebar || Object.keys(props.savedConnectionsById).length > 1;
   const contentBackground = sidebarSurface ? "bg-drawer" : "bg-screen";
   const containerClassName = cn(
     "flex-1",
@@ -543,7 +548,7 @@ export function HomeScreen(props: HomeScreenProps) {
           project={projectByKey.get(pendingScopeKey) ?? null}
           projectIconFallbacks={projectIconFallbacksByKey.get(pendingScopeKey)}
           environmentLabel={
-            Object.keys(props.savedConnectionsById).length > 1
+            showsEnvironmentLabel
               ? (props.savedConnectionsById[item.pendingTask.environmentId]?.environmentLabel ??
                 null)
               : null
@@ -626,7 +631,7 @@ export function HomeScreen(props: HomeScreenProps) {
         providerInstance={resolveProviderInstance(thread)}
         providers={providersByEnvironmentId.get(thread.environmentId)}
         environmentLabel={
-          Object.keys(props.savedConnectionsById).length > 1
+          showsEnvironmentLabel
             ? (props.savedConnectionsById[thread.environmentId]?.environmentLabel ?? null)
             : null
         }
@@ -696,6 +701,7 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
     threadSearchMatchByKey,
     workingShelfEnabled,
+    compactSidebar,
     rowLayout,
   };
 
@@ -762,14 +768,11 @@ export function HomeScreen(props: HomeScreenProps) {
 
   const listHeader = Platform.OS === "ios" ? undefined : <HomeTopContentSpacer />;
 
-  const v2ListHeader = (
-    <>
-      {listHeader}
-      {Platform.OS === "ios" && workspace ? (
-        <ThreadListFilters
-          gutter={sidebarSurface ? 8 : 0}
-          environments={props.environments}
-          projects={pickableProjectGroups(
+  const listFilters =
+    Platform.OS === "ios" && workspace
+      ? {
+          environments: props.environments,
+          projects: pickableProjectGroups(
             sortHomeProjectScopes({
               scopes: projectScopes,
               threads: props.threads,
@@ -779,12 +782,20 @@ export function HomeScreen(props: HomeScreenProps) {
           ).map((scope) => ({
             key: scope.key,
             label: scope.title,
-          }))}
-          selectedEnvironmentId={props.selectedEnvironmentId}
-          selectedProjectKey={props.selectedProjectKey}
-          onEnvironmentChange={props.onEnvironmentChange}
-          onProjectChange={props.onProjectChange}
-        />
+          })),
+          selectedEnvironmentId: props.selectedEnvironmentId,
+          selectedProjectKey: props.selectedProjectKey,
+          onEnvironmentChange: props.onEnvironmentChange,
+          onProjectChange: props.onProjectChange,
+        }
+      : null;
+
+  const v2ListHeader = (
+    <>
+      {listHeader}
+      {listFilters && compactSidebar ? <SidebarThreadListBar {...listFilters} /> : null}
+      {listFilters && !compactSidebar ? (
+        <ThreadListFilters gutter={sidebarSurface ? 8 : 0} {...listFilters} />
       ) : null}
     </>
   );

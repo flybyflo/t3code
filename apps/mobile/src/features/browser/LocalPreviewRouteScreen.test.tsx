@@ -29,7 +29,10 @@ vi.mock("./BrowserBar", () => ({
 vi.mock("../../fork/pencil/usePencilNotes", () => ({
   usePencilNotes: () => ({ enabled: false, webViewProps: {} }),
 }));
-vi.mock("../../fork/pencil/PencilReferencePane", () => ({}));
+vi.mock("../../fork/pencil/PencilReferencePane", () => ({
+  PencilPreviewControls: () => null,
+  PencilPreviewSplit: Children,
+}));
 vi.mock("./TunnelWebView", () => ({
   TunnelWebView: ({ url }: { url: string }) => {
     loaded.push(url);

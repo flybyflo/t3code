@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGT } from "gt-react-native";
 import { withUniwind } from "uniwind";
 
+import { FullscreenPreviewControls } from "../../fork/pencil/FullscreenPreviewControls";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { deriveSharedTopBand } from "../../lib/reserved-regions";
@@ -49,6 +50,7 @@ export function BrowserChrome(props: {
   readonly bar: BrowserBarProps;
   readonly scrollsUnderBar: boolean;
   readonly inPane?: boolean;
+  readonly immersive?: boolean;
   /** Keeps the whole bar showing, such as over an error. */
   readonly holdExpanded?: boolean;
   readonly children: (page: {
@@ -57,16 +59,21 @@ export function BrowserChrome(props: {
   }) => ReactNode;
 }) {
   const [scrolledDown, setScrolledDown] = useState(false);
-  const compact = scrolledDown && !props.holdExpanded;
-  const overlay = Platform.OS === "ios" && props.scrollsUnderBar;
+  const immersive = props.immersive === true;
+  const compact = scrolledDown && !props.holdExpanded && !immersive;
+  const overlay = Platform.OS === "ios" && props.scrollsUnderBar && !immersive;
   const duo = isDuoDevice(useDeviceType());
   const hidesStatusBar = !props.inPane && duo;
   const navigation = useNavigation();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the status bar is a native screen option
   useEffect(() => {
+    if (immersive) {
+      navigation.setOptions({ statusBarHidden: true, autoHideHomeIndicator: true });
+      return;
+    }
     if (!hidesStatusBar) return;
     navigation.setOptions({ statusBarHidden: compact, statusBarAnimation: "fade" });
-  }, [navigation, hidesStatusBar, compact]);
+  }, [navigation, immersive, hidesStatusBar, compact]);
   // The page stays inset by the whole bar, so the bar shrinking never moves it, like Safari's.
   const fullBarHeight = useBrowserBarLayout(props.inPane === true).height;
   const [barHeight, setBarHeight] = useState(fullBarHeight);
@@ -79,12 +86,23 @@ export function BrowserChrome(props: {
       onExpand={() => setScrolledDown(false)}
       compactHidesStatusBar={hidesStatusBar}
       inPane={props.inPane === true}
+      atBottom={immersive}
     />
   );
   const page = props.children({
     topInset: overlay ? barHeight : 0,
-    onScrollDirection: (direction) => setScrolledDown(direction === "down"),
+    onScrollDirection: (direction) => {
+      if (!immersive) setScrolledDown(direction === "down");
+    },
   });
+  if (immersive) {
+    return (
+      <View className="flex-1">
+        {page}
+        <FullscreenPreviewControls>{bar}</FullscreenPreviewControls>
+      </View>
+    );
+  }
   if (!overlay) {
     return (
       <>
@@ -112,14 +130,16 @@ function BrowserBar(
     /** The screen hides the status bar while compact, so the pill can sit at the very top. */
     readonly compactHidesStatusBar: boolean;
     readonly inPane: boolean;
+    readonly atBottom: boolean;
   },
 ) {
   const gt = useGT();
   const [draft, setDraft] = useState<string | null>(null);
-  const layout = useBrowserBarLayout(props.inPane);
+  const layout = useBrowserBarLayout(props.inPane, props.atBottom);
   const reduceMotion = useReducedMotion();
   const { themeVariables } = useAppearancePreferences();
-  const surface = props.pageColor || themeVariables["--color-sheet-solid"];
+  const sheetColor = themeVariables["--color-sheet-solid"];
+  const surface = props.atBottom ? sheetColor : props.pageColor || sheetColor;
   const ink: Ink = isDarkThemeColor(surface) ? "light" : "dark";
   const inkColor = ink === "light" ? "#ffffff" : "#000000";
   const compact = props.compact && draft === null;
@@ -144,21 +164,25 @@ function BrowserBar(
 
   return (
     <Animated.View style={[{ overflow: "hidden" }, barStyle]}>
-      {Platform.OS === "ios" ? (
-        <BlurView
-          pointerEvents="none"
-          intensity={60}
-          tint={ink === "light" ? "dark" : "light"}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
-      <View
-        pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: themeColorWithAlpha(surface, Platform.OS === "ios" ? 0.82 : 1) },
-        ]}
-      />
+      {props.atBottom ? null : (
+        <>
+          {Platform.OS === "ios" ? (
+            <BlurView
+              pointerEvents="none"
+              intensity={60}
+              tint={ink === "light" ? "dark" : "light"}
+              style={StyleSheet.absoluteFill}
+            />
+          ) : null}
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: themeColorWithAlpha(surface, Platform.OS === "ios" ? 0.82 : 1) },
+            ]}
+          />
+        </>
+      )}
       <Animated.View
         pointerEvents={compact ? "none" : "auto"}
         style={[
@@ -180,18 +204,29 @@ function BrowserBar(
               : "flex-row items-center gap-2 px-3"
           }
         >
-          <RoundButton icon="xmark" label={gt`Close browser`} ink={ink} onPress={props.onClose} />
+          <RoundButton
+            icon="xmark"
+            label={gt`Close browser`}
+            ink={ink}
+            flat={props.atBottom}
+            onPress={props.onClose}
+          />
           {props.canGoBack ? (
             <RoundButton
               icon="chevron.left"
               label={gt({ context: "browser history" })`Back`}
               ink={ink}
+              flat={props.atBottom}
               onPress={props.onBack}
             />
           ) : null}
           {/* On a tablet the address stays a readable width, centered between the buttons. */}
           <View className="min-w-0 flex-1 items-center">
-            <Glass ink={ink} className="h-11 w-full max-w-2xl flex-row items-center rounded-full">
+            <Glass
+              ink={ink}
+              flat={props.atBottom}
+              className="h-11 w-full max-w-2xl flex-row items-center rounded-full"
+            >
               <TextInput
                 accessibilityLabel={gt({ context: "browser address bar" })`Address`}
                 editable={props.editable}
@@ -294,7 +329,7 @@ const PILL_ROW_HEIGHT = 40;
  * where it covers only one end of that band. In the inspector pane: centered in the height of
  * the headers beside it. `height` is what a page under the bar insets its content by.
  */
-function useBrowserBarLayout(inPane: boolean) {
+function useBrowserBarLayout(inPane: boolean, atBottom = false) {
   const band = deriveSharedTopBand(useNativeColumnLayoutMetrics());
   const safeTop = useSafeAreaInsets().top;
   // The pane draws no native bar of its own, so it lines up with the bars its neighbors draw.
@@ -302,6 +337,17 @@ function useBrowserBarLayout(inPane: boolean) {
   const barInset = useBarInset();
   const columnTops = [...(columns?.byColumn.values() ?? [])].map((metrics) => metrics.safeArea.top);
   const paneHeight = Math.max(barInset, ...columnTops);
+  if (atBottom) {
+    return {
+      rowTop: 0,
+      rowHeight: EXPANDED_ROW_HEIGHT,
+      left: 0,
+      right: 0,
+      narrow: false,
+      statusTop: 0,
+      height: EXPANDED_ROW_HEIGHT,
+    };
+  }
   if (inPane) {
     return {
       rowTop: Math.max(0, paneHeight - NAVIGATION_BAR_HEIGHT),
@@ -343,11 +389,16 @@ export function RoundButton(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
   readonly ink: Ink;
+  readonly flat?: boolean;
   readonly onPress: () => void;
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={props.onPress}>
-      <Glass ink={props.ink} className="size-10 items-center justify-center rounded-full">
+      <Glass
+        ink={props.ink}
+        flat={props.flat}
+        className="size-10 items-center justify-center rounded-full"
+      >
         <SymbolView
           name={props.icon}
           size={17}
@@ -361,9 +412,13 @@ export function RoundButton(props: {
 /** Liquid glass where iOS has it, matched to the page's lightness rather than the app's. */
 function Glass(props: {
   readonly ink: Ink;
+  readonly flat?: boolean;
   readonly className: string;
   readonly children: ReactNode;
 }) {
+  if (props.flat) {
+    return <View className={props.className}>{props.children}</View>;
+  }
   if (Platform.OS === "ios" && isGlassEffectAPIAvailable()) {
     return (
       <StyledGlassView

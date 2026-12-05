@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import {
-  MOBILE_DEFAULT_STORED_LAYOUT,
+  DEFAULT_STORED_LAYOUT,
   SIDEBAR_ROW_ITEMS,
   findSidebarRowToken,
   insertSidebarRowSpacer,
@@ -33,6 +33,8 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { Sheet } from "../../components/ui/Sheet";
+import { SIDEBAR_ROW_TITLE } from "../../fork/sidebar/sidebarDensity";
+import { useThreadRowLayoutDefaults } from "../../fork/sidebar/sidebarThreadRows";
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/time";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
@@ -70,15 +72,20 @@ const noop = () => {};
 const noopAsync = async () => false;
 
 /** Sample item content for the lane chips and the item-form sheet. */
-function useSampleChipContent(): ThreadRowItemContent {
+function useSampleChipContent(compactRows: boolean): ThreadRowItemContent {
   const gt = useGT();
   const m = useMessages();
-  const metrics = useThreadRowMetrics();
-  const title = gt({ context: "sample thread title" })`Add dynamic workflows to mobile`;
+  const metrics = useThreadRowMetrics(compactRows);
+  const title = gt({
+    context: "sample thread title",
+  })`Add dynamic workflows to mobile`;
   return {
     environmentId: SAMPLE_ENVIRONMENT_ID,
     title,
-    titleClassName: "text-base font-t3-medium text-foreground",
+    titleClassName: cn(
+      compactRows ? SIDEBAR_ROW_TITLE.className : "text-base",
+      "font-t3-medium text-foreground",
+    ),
     project: {
       title: "t3code",
       projectIcon: { kind: "monogram", text: "T3", color: "blue" },
@@ -206,12 +213,14 @@ export function SettingsThreadRowsRouteScreen() {
   const gt = useGT();
   const m = useMessages();
   const insets = useSafeAreaInsets();
+  const defaults = useThreadRowLayoutDefaults();
+  const compactRows = defaults === DEFAULT_STORED_LAYOUT;
   const preferences = useAtomValue(mobilePreferencesAtom);
   const ready = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const save = useAtomCommand(saveMobilePreferences);
   const { savedConnectionsById } = useSavedRemoteConnections();
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
-  const sampleChipContent = useSampleChipContent();
+  const sampleChipContent = useSampleChipContent(compactRows);
   const [dragging, setDragging] = useState(false);
   const [formKey, setFormKey] = useState<string | null>(null);
   const [several, setSeveral] = useState<boolean | null>(null);
@@ -244,7 +253,7 @@ export function SettingsThreadRowsRouteScreen() {
 
   const layout = resolveSidebarRowLayout(
     AsyncResult.isSuccess(preferences) ? (preferences.value.threadRowLayout ?? {}) : {},
-    MOBILE_DEFAULT_STORED_LAYOUT,
+    defaults,
   );
   // The thread list does not track terminals, so the preview leaves them out as the list does.
   const rowLayout = withoutSidebarRowItem(layout, "terminals");
@@ -253,10 +262,8 @@ export function SettingsThreadRowsRouteScreen() {
     void save({
       transform: (current) => ({
         threadRowLayout: storedSidebarRowLayout(
-          change(
-            resolveSidebarRowLayout(current.threadRowLayout ?? {}, MOBILE_DEFAULT_STORED_LAYOUT),
-          ),
-          MOBILE_DEFAULT_STORED_LAYOUT,
+          change(resolveSidebarRowLayout(current.threadRowLayout ?? {}, defaults)),
+          defaults,
         ),
       }),
     });
@@ -296,7 +303,9 @@ export function SettingsThreadRowsRouteScreen() {
                 tintColorClassName="accent-primary-text"
               />
               <Text className="text-sm font-t3-medium text-primary-text">
-                {gt({ context: "make a new random set of sample threads" })`Randomize`}
+                {gt({
+                  context: "make a new random set of sample threads",
+                })`Randomize`}
               </Text>
             </Pressable>
           </View>
@@ -345,6 +354,7 @@ export function SettingsThreadRowsRouteScreen() {
                 <ThreadListV2Row
                   key={sample.thread.id}
                   preview
+                  pane={compactRows ? "sidebar" : undefined}
                   thread={sample.thread}
                   variant="card"
                   pinned={sample.pinned}
@@ -403,7 +413,9 @@ export function SettingsThreadRowsRouteScreen() {
           </SettingsSection>
         </View>
         <SettingsSection
-          title={gt({ context: "arrangement of items in a thread row" })`Layout`}
+          title={gt({
+            context: "arrangement of items in a thread row",
+          })`Layout`}
           trailing={
             <Pressable
               accessibilityRole="button"
@@ -448,7 +460,9 @@ export function SettingsThreadRowsRouteScreen() {
               onPress={() => setSameHeight(false)}
             />
             <PictureChoice
-              label={gt({ context: "every thread row has the same height" })`Same height`}
+              label={gt({
+                context: "every thread row has the same height",
+              })`Same height`}
               picture={<HeightSketch sameHeight />}
               selected={sameHeight}
               disabled={!ready}
@@ -461,7 +475,7 @@ export function SettingsThreadRowsRouteScreen() {
             label={gt`Reset to default`}
             tone="text"
             fullWidth
-            disabled={!ready || isDefaultSidebarRowLayout(layout, MOBILE_DEFAULT_STORED_LAYOUT)}
+            disabled={!ready || isDefaultSidebarRowLayout(layout, defaults)}
             onPress={() => {
               void save({ threadRowLayout: {} });
             }}

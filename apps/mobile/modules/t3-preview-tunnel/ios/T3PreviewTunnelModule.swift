@@ -69,6 +69,22 @@ public final class T3PreviewTunnelModule: Module {
         view.goBack()
       }.runOnQueue(.main)
     }
+
+    View(T3InspectorResizeView.self) {
+      Events("onResize")
+
+      Prop("currentWidth") { (view: T3InspectorResizeView, width: Double) in
+        view.currentWidth = width
+      }
+
+      Prop("resizeLabel") { (view: T3InspectorResizeView, label: String) in
+        view.accessibilityLabel = label
+      }
+
+      Prop("resizeValue") { (view: T3InspectorResizeView, value: String) in
+        view.accessibilityValue = value
+      }
+    }
   }
 }
 
