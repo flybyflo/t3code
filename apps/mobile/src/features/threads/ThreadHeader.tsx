@@ -11,6 +11,7 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 import { AppBar } from "../../components/ui/AppBar";
+import { useThreadPanelToggleAction } from "../../fork/thread-panel/ThreadPanelScope";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
 import {
   useAdaptiveWorkspaceLayout,
@@ -47,6 +48,7 @@ export function ThreadHeader(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
+  const threadPanelToggle = useThreadPanelToggleAction();
   const actions: AppBarAction[] = props.hasThreadCwd
     ? [
         {
@@ -79,6 +81,7 @@ export function ThreadHeader(props: {
       },
     });
   }
+  if (threadPanelToggle) actions.push(threadPanelToggle);
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (

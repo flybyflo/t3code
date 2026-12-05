@@ -9,6 +9,7 @@ import {
 import { View } from "react-native";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { ThreadPanelLayout, ThreadPanelScope } from "../../fork/thread-panel/ThreadPanelScope";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
 
 type ThreadScreenContent =
@@ -118,12 +119,18 @@ function ThreadScreenOutlet() {
   const screenProps = "props" in content ? content.props : null;
   const fallback = "fallback" in content ? content.fallback : null;
   return (
-    <>
+    <ThreadPanelScope togglable={Boolean(content.header) && !screenProps?.draftMode}>
       {content.header}
       <ScreenContent surface="canvas">
-        {screenProps === null ? fallback : <ThreadDetailScreen {...screenProps} />}
+        {screenProps === null ? (
+          fallback
+        ) : (
+          <ThreadPanelLayout screenProps={screenProps}>
+            <ThreadDetailScreen {...screenProps} />
+          </ThreadPanelLayout>
+        )}
       </ScreenContent>
-    </>
+    </ThreadPanelScope>
   );
 }
 

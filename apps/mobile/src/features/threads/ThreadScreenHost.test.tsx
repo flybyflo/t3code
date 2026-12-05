@@ -16,6 +16,10 @@ vi.mock("react-native", () => ({
 vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock("../../fork/thread-panel/ThreadPanelScope", () => ({
+  ThreadPanelScope: ({ children }: { children: ReactNode }) => children,
+  ThreadPanelLayout: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock("./ThreadDetailScreen", () => ({
   ThreadDetailScreen: (props: Record<string, unknown>) => {
     screen.renders += 1;
