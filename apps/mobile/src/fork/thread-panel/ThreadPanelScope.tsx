@@ -107,13 +107,15 @@ export function ThreadPanelLayout(props: {
       >
         <View style={{ flex: 1 }}>{props.children}</View>
         {state.placement === "shown" ? (
-          <ThreadDetailsPanel
-            environmentId={props.screenProps.environmentId}
-            thread={props.screenProps.selectedThread}
-            threadCwd={props.screenProps.threadCwd}
-            environmentLabel={props.screenProps.environmentLabel}
-            serverConfig={props.screenProps.serverConfig}
-          />
+          <TabletChatText enabled>
+            <ThreadDetailsPanel
+              environmentId={props.screenProps.environmentId}
+              thread={props.screenProps.selectedThread}
+              threadCwd={props.screenProps.threadCwd}
+              environmentLabel={props.screenProps.environmentLabel}
+              serverConfig={props.screenProps.serverConfig}
+            />
+          </TabletChatText>
         ) : null}
       </View>
     </TabletChatText>

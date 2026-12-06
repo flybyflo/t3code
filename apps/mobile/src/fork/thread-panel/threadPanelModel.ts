@@ -2,7 +2,7 @@ import type { VcsStatusResult } from "@t3tools/contracts";
 
 import { MIN_BASE_FONT_SIZE } from "../../lib/appearancePreferences";
 
-export const THREAD_PANEL_WIDTH = 288;
+export const THREAD_PANEL_WIDTH = 260;
 // Below this the conversation column would be narrower than a phone in landscape.
 const THREAD_PANEL_MIN_CHAT_WIDTH = 520;
 // Desktop's chat body is 14px against the phone's 16pt.
