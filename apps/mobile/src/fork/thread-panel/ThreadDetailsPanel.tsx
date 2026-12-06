@@ -63,7 +63,7 @@ export function ThreadDetailsPanel(
   const environmentLabel = props.environmentLabel ?? props.serverConfig?.environment.label ?? null;
   return (
     <ScrollView
-      style={{ width: THREAD_PANEL_WIDTH }}
+      style={{ width: THREAD_PANEL_WIDTH, flexGrow: 0, flexShrink: 0 }}
       contentContainerStyle={{
         paddingTop: barOverlap + 8,
         paddingRight: 12,
@@ -130,14 +130,14 @@ function PanelRow(props: {
     </>
   );
   if (!props.onPress) {
-    return <View className="flex-row items-center gap-2.5 px-3 py-2">{content}</View>;
+    return <View className="flex-row items-center gap-2 px-3 py-1.5">{content}</View>;
   }
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       onPress={props.onPress}
-      className="flex-row items-center gap-2.5 px-3 py-2 active:bg-row-hover"
+      className="flex-row items-center gap-2 px-3 py-1.5 active:bg-row-hover"
     >
       {content}
     </Pressable>

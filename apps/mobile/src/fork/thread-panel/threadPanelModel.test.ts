@@ -30,8 +30,8 @@ describe("resolveThreadPanelPlacement", () => {
   });
 
   it("fits at exactly the panel plus the minimum conversation width", () => {
-    expect(resolveThreadPanelPlacement({ ...ipad, columnWidth: 808 })).toBe("shown");
-    expect(resolveThreadPanelPlacement({ ...ipad, columnWidth: 807 })).toBe("unavailable");
+    expect(resolveThreadPanelPlacement({ ...ipad, columnWidth: 780 })).toBe("shown");
+    expect(resolveThreadPanelPlacement({ ...ipad, columnWidth: 779 })).toBe("unavailable");
   });
 });
 
