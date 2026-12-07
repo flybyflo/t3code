@@ -59,7 +59,7 @@ None yet. Use this template:
 - Why: fit more threads in the iPad sidebar and show the same project and machine details as the desktop list.
 - Code: `apps/mobile/src/fork/sidebar/`.
 - Upstream touchpoints: the mobile home list and thread row renderer use the sidebar presentation. The thread row settings and list share the default layout from `packages/client-runtime/src/threadRowLayout.ts`.
-- Check: open the sidebar alongside a conversation on iPad. Check that the visible space around the selected row's content looks even. Check that project and time appear above an idle thread's title, with machine and provider below it. Select a thread, search, filter by project and environment, create a thread, and switch tabs. In Settings, change the thread row layout and reset it. Check the list again in a narrow window.
+- Check: open the sidebar alongside a conversation on iPad. Check that the visible space around the selected row's content looks even. Check that project and time appear above an idle thread's title, with machine and provider below it. Select a thread, search, filter by project and environment, enter and cancel multi-select with the bar's Select button, create a thread, and switch tabs. In Settings, change the thread row layout and reset it. Check the list again in a narrow window.
 - Drop when: upstream offers a desktop-density thread sidebar for iPad.
 
 ### iPad thread details panel
