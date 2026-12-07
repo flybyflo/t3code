@@ -26,6 +26,8 @@ export function SidebarThreadListBar(props: {
   readonly selectedProjectKey: string | null;
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
   readonly onProjectChange: (projectKey: string | null) => void;
+  readonly selectionActive?: boolean;
+  readonly onToggleSelectionMode?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -88,6 +90,24 @@ export function SidebarThreadListBar(props: {
         </Pressable>
       ) : null}
       <View className="flex-1" />
+      {props.onToggleSelectionMode ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={props.selectionActive ? gt`Cancel selection` : gt`Select threads`}
+          accessibilityState={{ selected: props.selectionActive }}
+          hitSlop={4}
+          className="size-9 shrink-0 items-center justify-center active:opacity-60"
+          onPress={props.onToggleSelectionMode}
+        >
+          <SymbolView
+            name={props.selectionActive ? "checkmark.circle.fill" : "checkmark.circle"}
+            size={ICON_SIZE}
+            tintColorClassName={
+              props.selectionActive ? "accent-primary-text" : "accent-drawer-foreground-muted"
+            }
+          />
+        </Pressable>
+      ) : null}
       {compose ? (
         <Pressable
           accessibilityRole="button"
