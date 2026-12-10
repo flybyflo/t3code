@@ -31,6 +31,7 @@ export function InspectorContentScope({ children }: { readonly children: ReactNo
 
 export function ThreadInspectorPreview(props: {
   readonly target: ThreadInspectorTarget;
+  readonly onBack?: () => void;
   readonly onClose: () => void;
   readonly onOpen: (target: ThreadInspectorTarget) => void;
   readonly renderThread: (
@@ -75,6 +76,7 @@ export function ThreadInspectorPreview(props: {
             key={`${target.linked.viaEnvironmentId}:${target.environmentId}:${target.threadId}`}
             thread={target}
             linked={target.linked}
+            onBack={props.onBack}
           />
         ) : target.type === "device" ? (
           <DevicePreviewScreen
@@ -92,6 +94,7 @@ export function ThreadInspectorPreview(props: {
                 props.renderThread({
                   route,
                   inspectorPresentation: {
+                    ...(props.onBack ? { onBack: props.onBack } : {}),
                     onMaximize: () =>
                       navigation.navigate("ThreadInspectorFullscreen", {
                         environmentId: route.params.environmentId,
@@ -112,6 +115,7 @@ export function ThreadInspectorPreview(props: {
 function LinkedThread(props: {
   readonly thread: Pick<ThreadInspectorTarget, "environmentId" | "threadId">;
   readonly linked: NonNullable<ThreadInspectorTarget["linked"]>;
+  readonly onBack?: () => void;
 }) {
   const navigation = useNavigation();
   const params = linkedThreadRouteParams(
@@ -134,7 +138,10 @@ function LinkedThread(props: {
         label: params.label,
         title: params.title ?? null,
       }}
-      presentation={{ onMaximize: () => navigation.navigate("LinkedThreadFullscreen", params) }}
+      presentation={{
+        ...(props.onBack ? { onBack: props.onBack } : {}),
+        onMaximize: () => navigation.navigate("LinkedThreadFullscreen", params),
+      }}
     />
   );
 }
