@@ -791,9 +791,7 @@ export function HomeScreen(props: HomeScreenProps) {
         providerInstance={resolveProviderInstance(thread)}
         providers={providersByEnvironmentId.get(thread.environmentId)}
         environmentLabel={
-          showsEnvironmentLabel
-            ? (environmentLabelsById.get(thread.environmentId) ?? null)
-            : null
+          showsEnvironmentLabel ? (environmentLabelsById.get(thread.environmentId) ?? null) : null
         }
         environmentMachine={machineByEnvironmentId.get(thread.environmentId)}
         searchMatch={
