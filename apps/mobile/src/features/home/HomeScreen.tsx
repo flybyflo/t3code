@@ -78,7 +78,7 @@ import { DEFAULT_THREAD_ROW_PERMISSIONS } from "../../state/thread-row-permissio
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
-import { useThreadRowLayout } from "../threads/thread-row-layout";
+import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layout";
 import {
   renderThreadListV2ProjectFolderRow,
   ThreadListV2GroupHeader,
@@ -255,6 +255,7 @@ function renderHomeScrollView(props: ScrollViewProps) {
 export function HomeScreen(props: HomeScreenProps) {
   const gt = useGT();
   const rowLayout = useThreadRowLayout();
+  const threadSwipes = useThreadSwipes();
   const m = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const workspace = useWorkspaceTabControls();
@@ -528,6 +529,7 @@ export function HomeScreen(props: HomeScreenProps) {
     items: threadListV2Items,
     contentOnlyThreadKeys,
     olderSettledShelf,
+    olderSettledFailed,
   } = useThreadListV2({
     threads: props.threads,
     pendingTasks: props.pendingTasks,
@@ -772,6 +774,7 @@ export function HomeScreen(props: HomeScreenProps) {
       rowPermissionsByEnvironmentId.get(thread.environmentId) ?? DEFAULT_THREAD_ROW_PERMISSIONS;
     return (
       <ThreadListV2Row
+        threadSwipes={threadSwipes}
         rowLayout={rowLayout}
         pane={sidebarSurface ? "sidebar" : "screen"}
         selected={threadKey === selectedThreadKey}
@@ -885,6 +888,7 @@ export function HomeScreen(props: HomeScreenProps) {
     threadSearchMatchByKey,
     compactSidebar,
     rowLayout,
+    threadSwipes,
   };
 
   // A hidden list gets no layout, so it never reports its rows as laid out.
@@ -1094,10 +1098,12 @@ export function HomeScreen(props: HomeScreenProps) {
                       hiddenCount={threadListV2Layout.hiddenSettledCount}
                       {...(olderSettledShelf.loading
                         ? { state: "loading" as const }
-                        : olderSettledShelf.failed
+                        : olderSettledFailed
                           ? { state: "failed" as const }
                           : {})}
-                      onPress={() => showMoreOlderSettled(olderSettledShelf, showMoreSettled)}
+                      onPress={() =>
+                        showMoreOlderSettled(olderSettledShelf, olderSettledFailed, showMoreSettled)
+                      }
                     />
                   ) : null
                 }
