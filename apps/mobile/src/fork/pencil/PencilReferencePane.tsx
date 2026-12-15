@@ -1,5 +1,5 @@
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
-import { msg, useGT } from "gt-react-native";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { useRef, useState, type ReactNode } from "react";
 import { Pressable, TextInput, View, type DimensionValue } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -9,7 +9,6 @@ import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { RoundButton } from "../../features/browser/BrowserBar";
 import { WorkspacePaneDivider } from "../../features/layout/workspace-pane-divider";
-import { m } from "../../i18n/messages";
 import { isDarkThemeColor } from "../../lib/mobileTheme";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import {
@@ -85,6 +84,7 @@ export function PencilPreviewSplit(props: {
 
 function PencilReferencePane(props: { readonly topInset: number; readonly width: DimensionValue }) {
   const gt = useGT();
+  const m = useMessages();
   const { themeVariables } = useAppearancePreferences();
   const view = useRef<PencilReferenceViewRef>(null);
   const [initialUrl, setInitialUrl] = useState<string | null>(null);

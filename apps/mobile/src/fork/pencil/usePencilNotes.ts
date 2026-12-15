@@ -3,12 +3,11 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { CommandId, MessageId, ThreadId, type EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
-import { msg, useMessages } from "gt-react-native";
+import { getMessages, msg, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Platform } from "react-native";
 
 import type { TunnelWebViewRef } from "../../features/browser/TunnelWebView";
-import { m } from "../../i18n/messages";
 import { makeQueuedMessageMetadata } from "../../lib/commandMetadata";
 import { convertPastedImagesToAttachments } from "../../lib/composerImages";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -74,6 +73,7 @@ async function sendPencilNote(
   );
   if (attachments.length !== uris.length) {
     scheduleUnusedComposerAttachmentCleanup(attachments);
+    const m = await getMessages();
     throw new Error(error ?? m(msg("Could not read a pasted image.")));
   }
   const metadata = makeQueuedMessageMetadata();
@@ -169,7 +169,7 @@ export function usePencilNotes(input: {
         savePencilJob(threadKey, {
           id: note.id,
           phase: "failed",
-          reason: errorDisplayMessage(error, m) ?? m(msg("Could not send the note.")),
+          reason: errorDisplayMessage(error, resolve) ?? resolve(msg("Could not send the note.")),
         }),
     );
   };

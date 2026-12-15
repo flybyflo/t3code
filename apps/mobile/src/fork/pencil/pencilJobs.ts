@@ -3,9 +3,9 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2RunStatus,
 } from "@t3tools/contracts";
-import { msg } from "gt-react-native";
+import { mSource, msg } from "gt-react-native";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 type PencilJobState = "waiting" | "working" | "done" | "failed";
 
@@ -67,7 +67,7 @@ export function pencilJobViews(
     readonly outbox: PencilOutbox;
     readonly now: number;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<PencilJobView> {
   const { thread, outbox } = input;
   const queuedMessageIds = new Set(outbox.queuedMessageIds);
