@@ -9,8 +9,6 @@ import {
   type ViewProps,
 } from "react-native";
 
-import type { PencilJobView } from "../../fork/pencil/pencilJobs";
-import type { PencilNote } from "../../fork/pencil/pencilNote";
 import { readPreviewTunnelUrl } from "../../state/previewTunnel";
 
 export interface TunnelNavigation {
@@ -31,7 +29,6 @@ export interface TunnelWebViewRef {
   readonly goBack: () => Promise<void>;
   readonly goForward: () => Promise<void>;
   readonly reload: () => Promise<void>;
-  readonly setPencilJobs: (scope: string, jobs: ReadonlyArray<PencilJobView>) => Promise<void>;
 }
 
 const PreviewTunnel = requireNativeModule<{
@@ -56,9 +53,6 @@ const NativeTunnelWebView = requireNativeView<
       }>,
     ) => void;
     readonly onPageScroll: (event: NativeSyntheticEvent<{ y: number }>) => void;
-    readonly pencilEnabled?: boolean;
-    readonly pencilScope?: string;
-    readonly onPencilNote?: (event: NativeSyntheticEvent<PencilNote>) => void;
   }
 >("T3PreviewTunnel");
 
@@ -72,9 +66,6 @@ export function TunnelWebView({
   onScrollDirection,
   onAccess,
   topInset,
-  pencilEnabled,
-  pencilScope,
-  onPencilNote,
   ...props
 }: ViewProps & {
   readonly environmentId: EnvironmentId;
@@ -103,9 +94,6 @@ export function TunnelWebView({
   readonly topInset?: number;
   /** Reported every few dozen points the page scrolls; "up" also at the top. */
   readonly onScrollDirection?: (direction: "up" | "down") => void;
-  readonly pencilEnabled?: boolean;
-  readonly pencilScope?: string;
-  readonly onPencilNote?: (note: PencilNote) => void;
 }) {
   const scrollY = useRef(0);
   // Styling goes on a plain View: a native view from `requireNativeView` ignores className.
@@ -117,14 +105,6 @@ export function TunnelWebView({
         environmentId={environmentId}
         url={url}
         {...(Platform.OS === "ios" ? { topInset: topInset ?? 0 } : {})}
-        {...(Platform.OS === "ios"
-          ? {
-              // Expo never sends a removed prop to Swift, so off must be an explicit false.
-              pencilEnabled: pencilEnabled ?? false,
-              pencilScope: pencilScope ?? "",
-              onPencilNote: ({ nativeEvent }) => onPencilNote?.(nativeEvent),
-            }
-          : {})}
         onAccessRequest={({ nativeEvent }) => {
           void readPreviewTunnelUrl(environmentId).then((tunnelUrl) => {
             onAccess?.(tunnelUrl !== null);

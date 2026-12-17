@@ -411,6 +411,7 @@ import { ZoomableImagePressable } from "./ZoomableImagePressable";
 import { openSettings } from "../settings/settings-navigation";
 import { loopbackUrlForDevice } from "../browser/browserTabs";
 import { useOpenLocalPreview } from "../browser/useOpenLocalPreview";
+import { useOpenPencilPreview } from "../../fork/pencil/openPencilPreview";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import {
   THREAD_FEED_MAINTAIN_SCROLL_AT_END,
@@ -3615,6 +3616,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const navigation = useNavigation();
   const openThreadLink = useOpenThreadLink(props.environmentId);
   const openLocalPreview = useOpenLocalPreview();
+  const openPencilPreview = useOpenPencilPreview(props.environmentId, openLocalPreview);
   const previewTunnelOff = useEnvironmentPreviewTunnelOff(props.environmentId);
   // Without the tunnel, loopback links fall through to the system browser like any other link.
   const deviceLoopbackUrl = (href: string) =>
@@ -3961,7 +3963,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     // Safari would open the phone's own localhost, so these open on the device by default.
     const deviceUrl = deviceLoopbackUrl(href);
     if (deviceUrl) {
-      openLocalPreview(
+      openPencilPreview(
         { environmentId: String(props.environmentId), threadId: String(props.threadId) },
         deviceUrl,
       );

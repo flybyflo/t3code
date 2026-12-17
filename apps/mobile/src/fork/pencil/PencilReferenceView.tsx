@@ -4,10 +4,7 @@ import type { NativeSyntheticEvent, ViewProps } from "react-native";
 
 export interface PencilReferenceNavigation {
   readonly url: string;
-  readonly title: string;
-  readonly loading: boolean;
   readonly canGoBack: boolean;
-  readonly canGoForward: boolean;
 }
 
 export interface PencilReferenceViewRef {
@@ -21,4 +18,4 @@ export const PencilReferenceView = requireNativeView<
     readonly url: string;
     readonly onNavigationChange?: (event: NativeSyntheticEvent<PencilReferenceNavigation>) => void;
   }
->("T3PreviewTunnel", "T3PencilReferenceView");
+>("T3Fork", "T3PencilReferenceView");

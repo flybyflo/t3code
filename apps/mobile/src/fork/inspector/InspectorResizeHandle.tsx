@@ -9,7 +9,7 @@ const NativeInspectorResizeHandle = requireNativeView<
     readonly resizeValue: string;
     readonly onResize: (event: NativeSyntheticEvent<{ readonly width: number }>) => void;
   }
->("T3PreviewTunnel", "T3InspectorResizeView");
+>("T3Fork", "T3InspectorResizeView");
 
 export function InspectorResizeHandle(props: {
   readonly currentWidth: number;

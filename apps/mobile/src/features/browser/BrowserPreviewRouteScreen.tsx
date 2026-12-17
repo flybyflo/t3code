@@ -27,6 +27,7 @@ import {
   type PreviewPictureInPictureState,
   type PreviewStreamRef,
 } from "./PreviewStreamWebView";
+import { usePencilStream } from "../../fork/pencil/PencilStream";
 
 const NO_PICTURE_IN_PICTURE: PreviewPictureInPictureState = { supported: false, active: false };
 
@@ -124,6 +125,7 @@ function BrowserPreviewScreen({
     Platform.OS === "ios" &&
     pictureInPicture.supported &&
     (pictureInPicture.active || pdfUri === null);
+  const pencil = usePencilStream({ environmentId, threadId, tab, streaming, pdfUri });
 
   return (
     // The route spans the Duo's rail, so the screen insets its own sides.
@@ -152,6 +154,7 @@ function BrowserPreviewScreen({
           },
           trailing: (
             <>
+              {pencil.toggle}
               {showPictureInPicture ? (
                 <ControlPill
                   icon={{
@@ -196,7 +199,7 @@ function BrowserPreviewScreen({
           ),
         }}
       >
-        {({ onScrollDirection }) =>
+        {pencil.stage(({ onScrollDirection }) =>
           tab ? (
             live ? (
               <PreviewStreamWebView
@@ -222,8 +225,8 @@ function BrowserPreviewScreen({
                 <AppActivityIndicator color={themeVariables["--color-icon"]} />
               ) : null}
             </View>
-          )
-        }
+          ),
+        )}
       </BrowserChrome>
     </SafeAreaView>
   );

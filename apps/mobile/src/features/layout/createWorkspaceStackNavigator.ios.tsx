@@ -29,7 +29,7 @@ import { workspaceTabColumns, workspaceTabPage } from "./workspace/workspace-tab
 import { Platform } from "react-native";
 import { Split, Stack, type SplitHostCommands } from "react-native-screens";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { InspectorResizeHandle } from "../../fork/pencil/InspectorResizeHandle";
+import { InspectorResizeHandle } from "../../fork/inspector/InspectorResizeHandle";
 import { INSPECTOR_MIN_MAIN_WIDTH, nativeSidebarColumnWidth } from "../../lib/layout";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { WorkspaceTabsProvider, useWorkspaceTabs } from "./workspace/WorkspaceTabsContext";

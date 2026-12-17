@@ -9,6 +9,5 @@ Pod::Spec.new do |s|
   s.source = { :path => '.' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.source_files = '*.swift', 'fork/*.swift'
-  s.resource_bundles = { 'T3PencilOverlay' => ['fork/pencil-overlay.js'] }
+  s.source_files = '*.swift'
 end

@@ -7,7 +7,6 @@ final class T3PencilSnip {
   static let dragBegan = Notification.Name("T3PencilSnipDragBegan")
   static let dragEnded = Notification.Name("T3PencilSnipDragEnded")
 
-  let id = UUID().uuidString
   let png: Data
   let image: UIImage
   let styles: [[String: String]]
@@ -77,16 +76,15 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
 
     observations = [
       web.observe(\.url) { [weak self] _, _ in self?.reportNavigation() },
-      web.observe(\.title) { [weak self] _, _ in self?.reportNavigation() },
-      web.observe(\.isLoading) { [weak self] _, _ in self?.reportNavigation() },
       web.observe(\.canGoBack) { [weak self] _, _ in self?.reportNavigation() },
-      web.observe(\.canGoForward) { [weak self] _, _ in self?.reportNavigation() },
     ]
     keepPencilForSnipping()
   }
 
+  /// A drag can outlive this pane, and its end is only reported to this delegate.
   isolated deinit {
     releaseShield?.cancel()
+    NotificationCenter.default.post(name: T3PencilSnip.dragEnded, object: nil)
   }
 
   override func layoutSubviews() {
@@ -130,10 +128,7 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   private func reportNavigation() {
     onNavigationChange([
       "url": web.url?.absoluteString ?? "",
-      "title": web.title ?? "",
-      "loading": web.isLoading,
       "canGoBack": web.canGoBack,
-      "canGoForward": web.canGoForward,
     ])
   }
 
@@ -272,7 +267,7 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     didEndWith operation: UIDropOperation
   ) {
     NotificationCenter.default.post(name: T3PencilSnip.dragEnded, object: nil)
-    guard let chip = interaction.view as? ChipView else { return }
+    guard operation == .copy, let chip = interaction.view as? ChipView else { return }
     UIView.animate(
       withDuration: 0.25,
       animations: {
