@@ -9,8 +9,6 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
   let onNavigationChange = EventDispatcher()
   let onLoadError = EventDispatcher()
   let onPageScroll = EventDispatcher()
-  let onPencilNote = EventDispatcher()
-  lazy var pencil = T3PencilController(host: self)
 
   private var webView: WKWebView?
   private var proxyPort: UInt16?
@@ -50,7 +48,6 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
     webView.isInspectable = true
     addSubview(webView)
     self.webView = webView
-    pencil.attach(webView)
     observations = [
       webView.observe(\.url) { [weak self] _, _ in self?.reportNavigation() },
       webView.observe(\.title) { [weak self] _, _ in self?.reportNavigation() },
@@ -220,7 +217,6 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
 
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
     failedUrl = nil
-    pencil.didCommit()
   }
 
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

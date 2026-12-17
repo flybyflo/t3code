@@ -85,8 +85,10 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     keepPencilForSnipping()
   }
 
+  /// A drag can outlive this pane, and its end is only reported to this delegate.
   isolated deinit {
     releaseShield?.cancel()
+    NotificationCenter.default.post(name: T3PencilSnip.dragEnded, object: nil)
   }
 
   override func layoutSubviews() {
@@ -272,7 +274,7 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
     didEndWith operation: UIDropOperation
   ) {
     NotificationCenter.default.post(name: T3PencilSnip.dragEnded, object: nil)
-    guard let chip = interaction.view as? ChipView else { return }
+    guard operation == .copy, let chip = interaction.view as? ChipView else { return }
     UIView.animate(
       withDuration: 0.25,
       animations: {

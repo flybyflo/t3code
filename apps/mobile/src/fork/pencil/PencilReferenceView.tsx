@@ -21,4 +21,4 @@ export const PencilReferenceView = requireNativeView<
     readonly url: string;
     readonly onNavigationChange?: (event: NativeSyntheticEvent<PencilReferenceNavigation>) => void;
   }
->("T3PreviewTunnel", "T3PencilReferenceView");
+>("T3Fork", "T3PencilReferenceView");

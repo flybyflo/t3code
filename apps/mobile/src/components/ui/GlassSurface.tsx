@@ -25,7 +25,6 @@ interface GlassSurfaceProps extends ViewProps {
   readonly ref?: Ref<ViewInstance>;
   readonly children: ReactNode;
   readonly glassEffectStyle?: "clear" | "regular" | "none";
-  readonly isInteractive?: boolean;
   // null leaves UIKit's material untinted instead of applying the theme tint.
   readonly tintColor?: ColorValue | null;
   readonly tintColorClassName?: string;
@@ -38,7 +37,6 @@ export function GlassSurface({
   ref,
   children,
   glassEffectStyle = "regular",
-  isInteractive,
   chrome = "default",
   tintColor,
   tintColorClassName,
@@ -74,7 +72,6 @@ export function GlassSurface({
           className,
         )}
         glassEffectStyle={glassEffectStyle}
-        isInteractive={isInteractive}
         tintColor={tintColor == null ? undefined : String(tintColor)}
         tintColorClassName={
           tintColorClassName ?? (tintColor === undefined ? "accent-glass-tint" : undefined)
