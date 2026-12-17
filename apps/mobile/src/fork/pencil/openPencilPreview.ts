@@ -51,15 +51,12 @@ export function useOpenPencilPreview(
     useEnvironmentServerConfig(environmentId)?.environment.capabilities.serverBrowser === true;
   const permitted = useAtomValue(previewEnvironment.open.permissionAtom(environmentId));
   const open = useAtomCommand(previewEnvironment.open, { reportFailure: false });
+  const adjust = useAtomCommand(previewEnvironment.adjust, { reportFailure: false });
   const opening = useRef(false);
   if (Platform.OS !== "ios" || deviceType !== "pad" || !serverBrowser || !permitted) {
     return fallback;
   }
   return (source, url) => {
-    if (source.environmentId !== environmentId) {
-      fallback(source, url);
-      return;
-    }
     if (opening.current) return;
     const threadId = ThreadId.make(source.threadId);
     const threadKey = scopedThreadKey({ environmentId, threadId });
@@ -70,15 +67,23 @@ export function useOpenPencilPreview(
       url,
     );
     if (existing !== null) {
+      if (existing.navStatus._tag === "LoadFailed") {
+        const input = { threadId, tabId: existing.tabId, hardReload: true };
+        void adjust({ environmentId, input });
+      }
       show(existing.tabId);
       return;
     }
     opening.current = true;
     void open({ environmentId, input: { threadId, url, runtime: "server" } })
       .then(async (result) => {
-        if (result._tag === "Success" && (await waitUntilTabListed(threadKey, result.value.tabId)))
-          show(result.value.tabId);
-        else fallback(source, url);
+        const tabId =
+          result._tag === "Success" && (await waitUntilTabListed(threadKey, result.value.tabId))
+            ? result.value.tabId
+            : null;
+        if (!navigation.isFocused()) return;
+        if (tabId === null) fallback(source, url);
+        else show(tabId);
       })
       .finally(() => {
         opening.current = false;

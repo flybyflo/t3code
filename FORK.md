@@ -23,7 +23,7 @@ This is a fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code), maint
 
 ## Customizations
 
-None yet. Use this template:
+Use this template:
 
 ```md
 ### <name>
@@ -41,7 +41,7 @@ None yet. Use this template:
 - Code:
   - Native (iOS only): `apps/mobile/modules/t3-fork/ios/`. `T3PencilStreamView.swift` wraps the stream view, removes the Pencil from WebKit's recognizers, guards against the palm and composites the screenshot. `T3PencilInk.swift` holds the unsent draft. `T3PencilReferenceView.swift` is the REF pane.
   - JS: `apps/mobile/src/fork/pencil/`. `PencilStream.tsx` is the stage and the REF split. `sendPencilNote.ts` and `pencilNote.ts` queue the note through the thread outbox. `openPencilPreview.ts` and `pencilTab.ts` open a tapped localhost link as a streamed tab.
-  - Rules: ink stays fixed to the screen, strokes clear when the tab's origin or path changes, and nothing tracks a sent note.
+  - Rules: ink stays fixed to the screen, strokes clear when the tab's origin, path or viewport setting changes, and nothing tracks a sent note. The screenshot is always what was on screen. The viewport size and arrow positions in the note's text are exact only while the iPad controls the tab, because the server resizes the page to the iPad only then.
 - Upstream touchpoints:
   - `apps/mobile/src/features/browser/BrowserPreviewRouteScreen.tsx`: the import, the `usePencilStream` call, `{pencil.toggle}` in `trailing`, and `pencil.stage(...)` around the page's render function.
   - `apps/mobile/src/features/threads/ThreadFeed.tsx`: the import, the `useOpenPencilPreview` call, and the link press that calls `openPencilPreview`. `apps/mobile/src/lib/filePreview.test.ts` renders the feed and mocks the fork module.
@@ -53,8 +53,8 @@ None yet. Use this template:
 
 - Why: resize the inspector at the split-view seam and let it grow past 60% of the width.
 - Code: `apps/mobile/src/fork/inspector/InspectorResizeHandle.tsx` and `apps/mobile/modules/t3-fork/ios/T3InspectorResizeView.swift`.
-- Upstream touchpoints: `apps/mobile/src/features/layout/createWorkspaceStackNavigator.ios.tsx` hosts the grip. `apps/mobile/src/lib/layout.ts` drops the 60% cap.
-- Check: manual. Drag the inspector's left grip from either side of the seam.
+- Upstream touchpoints: `apps/mobile/src/features/layout/createWorkspaceStackNavigator.ios.tsx`: `<InspectorResizeHandle>` is the inspector's `overlay` in place of upstream's `WorkspacePaneDivider` overlay, which is removed with its ref, `useGT` call and imports. `apps/mobile/src/lib/layout.ts` drops the 60% cap.
+- Check: manual. Drag the inspector's left grip from either side of the seam, and past 60% of the window width.
 - Drop when: upstream takes the candidate below.
 
 ### Compact iPad thread sidebar
@@ -73,7 +73,7 @@ None yet. Use this template:
   - `apps/mobile/src/features/threads/ThreadScreenHost.tsx`: `ThreadScreenOutlet` wraps the header and body in `ThreadPanelScope` and the screen in `ThreadPanelLayout`. Its test mocks the fork module.
   - `apps/mobile/src/features/threads/ThreadHeader.tsx`: appends `useThreadPanelToggleAction()` to the bar's actions.
   - `apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx`: exports `AppearancePreferencesOverride`, which provides a changed appearance to a subtree.
-- Check: `vp test run apps/mobile/src/fork/thread-panel/threadPanelModel.test.ts`; manual on an 11" iPad in landscape with the sidebar open: open a thread in a git worktree that has a linked PR and an automation. The panel appears at the top right with the machine, branch, changes, PR, automation, and usage rows. Chat body, headings, and composer text are visibly smaller than on a phone, and the sidebar is unchanged. Tap the header's sidebar button to hide the panel, open another thread (it stays hidden), and tap again to show it. Open the localhost preview or the files inspector: the panel and its button go away and come back when the inspector closes. Toggle an automation and check Settings > Scheduled tasks agrees. Tap the branch, changes, and PR rows. Put the app in a narrow Split View or Slide Over: there is no panel, no button, and phone-size text. On an iPhone nothing changes.
+- Check: `vp test run apps/mobile/src/fork/thread-panel/threadPanelModel.test.ts`; manual on an 11" iPad in landscape with the sidebar open: open a thread in a git worktree that has a linked PR and an automation. The panel appears at the top right with the machine, branch, changes, PR, automation, and usage rows. Chat body, headings, and composer text are visibly smaller than on a phone, and the sidebar is unchanged. Tap the header's sidebar button to hide the panel, open another thread (it stays hidden), and tap again to show it. Open the files inspector: the panel and its button go away and come back when the inspector closes. Toggle an automation and check Settings > Scheduled tasks agrees. Tap the branch, changes, and PR rows. Put the app in a narrow Split View or Slide Over: there is no panel, no button, and phone-size text. On an iPhone nothing changes.
 - Drop when: upstream ships a thread details panel and desktop-density text on iPad.
 
 ## Upstream candidates

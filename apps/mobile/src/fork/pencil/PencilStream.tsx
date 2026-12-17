@@ -84,6 +84,9 @@ function PencilStage(props: {
   const url = tab === null ? "" : browserTabUrl(tab);
   const viewport = tab?.viewport;
   const fixedViewport = viewport !== undefined && viewport._tag !== "fill" ? viewport : null;
+  // Native clears the strokes when this changes. A new viewport setting reflows the page, so it
+  // counts as a new page.
+  const pageKey = `${pencilPagePath(url)} ${fixedViewport ? `${fixedViewport.width}x${fixedViewport.height}` : "fill"}`;
 
   const minReferenceWidth = Math.min(MIN_REFERENCE_WIDTH, width / 3);
   const minPreviewWidth = Math.min(MIN_PREVIEW_WIDTH, width / 2);
@@ -111,7 +114,7 @@ function PencilStage(props: {
         ref={view}
         style={{ flex: 1, minWidth: 0 }}
         enabled={props.enabled}
-        pageKey={pencilPagePath(url)}
+        pageKey={pageKey}
         viewportWidth={fixedViewport?.width ?? 0}
         viewportHeight={fixedViewport?.height ?? 0}
         onPencilNote={({ nativeEvent }) => send(nativeEvent)}

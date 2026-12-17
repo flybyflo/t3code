@@ -7,7 +7,6 @@ final class T3PencilSnip {
   static let dragBegan = Notification.Name("T3PencilSnipDragBegan")
   static let dragEnded = Notification.Name("T3PencilSnipDragEnded")
 
-  let id = UUID().uuidString
   let png: Data
   let image: UIImage
   let styles: [[String: String]]
@@ -77,10 +76,7 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
 
     observations = [
       web.observe(\.url) { [weak self] _, _ in self?.reportNavigation() },
-      web.observe(\.title) { [weak self] _, _ in self?.reportNavigation() },
-      web.observe(\.isLoading) { [weak self] _, _ in self?.reportNavigation() },
       web.observe(\.canGoBack) { [weak self] _, _ in self?.reportNavigation() },
-      web.observe(\.canGoForward) { [weak self] _, _ in self?.reportNavigation() },
     ]
     keepPencilForSnipping()
   }
@@ -132,10 +128,7 @@ final class T3PencilReferenceView: ExpoView, WKNavigationDelegate, UIDragInterac
   private func reportNavigation() {
     onNavigationChange([
       "url": web.url?.absoluteString ?? "",
-      "title": web.title ?? "",
-      "loading": web.isLoading,
       "canGoBack": web.canGoBack,
-      "canGoForward": web.canGoForward,
     ])
   }
 

@@ -39,6 +39,7 @@ final class T3PencilStreamView: ExpoView, UIGestureRecognizerDelegate, UIPencilI
     didSet { sheet.locked = sending != nil }
   }
   private var expiry: Task<Void, Never>?
+  private var captured: (id: String, revision: Int)?
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -247,7 +248,13 @@ final class T3PencilStreamView: ExpoView, UIGestureRecognizerDelegate, UIPencilI
   }
 
   func finishNote(id: String, sent: Bool) {
+    // The lock may have ended before a slow send was accepted. The draft is still the sent one
+    // unless the user has edited it since, and it must go, or the next squeeze sends it again.
+    if sent, sending == nil, captured?.id == id, captured?.revision == sheet.revision {
+      sending = id
+    }
     guard sending == id else { return }
+    captured = nil
     guard sent else { return unlock(id) }
     UIView.animate(
       withDuration: 0.2, animations: { self.sheet.alpha = 0 },
@@ -286,6 +293,7 @@ final class T3PencilStreamView: ExpoView, UIGestureRecognizerDelegate, UIPencilI
       sheet.layer.render(in: context.cgContext)
     }
     guard let note = note(id, shot: shot) else { return unlock(id) }
+    captured = (id, sheet.revision)
     onPencilNote(note)
   }
 

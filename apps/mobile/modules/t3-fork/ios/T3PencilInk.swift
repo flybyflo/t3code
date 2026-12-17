@@ -21,6 +21,8 @@ final class T3PencilSheet: UIView, UIDropInteractionDelegate {
     didSet { if viewport != oldValue { setNeedsLayout() } }
   }
   var locked = false
+  /// Counts the user's edits, so a sent draft can be told from one changed since.
+  private(set) var revision = 0
 
   private var items: [Item] = []
   private var active: Stroke?
@@ -97,6 +99,7 @@ final class T3PencilSheet: UIView, UIDropInteractionDelegate {
       stroke.layer.lineJoin = .round
       layer.addSublayer(stroke.layer)
       active = stroke
+      revision += 1
       extend(with: ink)
     case .changed:
       extend(with: ink)
@@ -118,8 +121,9 @@ final class T3PencilSheet: UIView, UIDropInteractionDelegate {
     switch items.popLast() {
     case .stroke(let stroke): stroke.layer.removeFromSuperlayer()
     case .chip(let chip): chip.removeFromSuperview()
-    case nil: break
+    case nil: return
     }
+    revision += 1
   }
 
   func clearStrokes() {
@@ -194,6 +198,7 @@ final class T3PencilSheet: UIView, UIDropInteractionDelegate {
     chip.addGestureRecognizer(drag)
     addSubview(chip)
     items.append(.chip(chip))
+    revision += 1
   }
 
   @objc private func dragging(_ drag: UIPanGestureRecognizer) {
@@ -204,6 +209,7 @@ final class T3PencilSheet: UIView, UIDropInteractionDelegate {
       x: min(max(chip.center.x + moved.x, bounds.minX), bounds.maxX),
       y: min(max(chip.center.y + moved.y, bounds.minY), bounds.maxY))
     chip.area = chip.frame.applying(toSheet.inverted())
+    revision += 1
   }
 }
 

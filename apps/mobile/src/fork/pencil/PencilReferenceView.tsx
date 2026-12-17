@@ -4,10 +4,7 @@ import type { NativeSyntheticEvent, ViewProps } from "react-native";
 
 export interface PencilReferenceNavigation {
   readonly url: string;
-  readonly title: string;
-  readonly loading: boolean;
   readonly canGoBack: boolean;
-  readonly canGoForward: boolean;
 }
 
 export interface PencilReferenceViewRef {
