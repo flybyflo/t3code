@@ -1669,7 +1669,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const rowAccessibilityLabel = [
     baseAccessibilityLabel,
     compact && !rowLayout.hidden.some((token) => token.id === "projectName")
-      ? props.project?.title
+      ? props.projectDisplayName
       : undefined,
     compact && !rowLayout.hidden.some((token) => token.id === "environment")
       ? props.environmentLabel
