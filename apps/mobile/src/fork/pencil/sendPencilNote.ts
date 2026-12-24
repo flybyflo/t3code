@@ -1,4 +1,9 @@
-import { CommandId, MessageId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  MessageId,
+  type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 
 import { makeQueuedMessageMetadata } from "../../lib/commandMetadata";
 import { convertPastedImagesToAttachments } from "../../lib/composerImages";
