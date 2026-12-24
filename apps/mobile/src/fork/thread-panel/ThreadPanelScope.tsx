@@ -1,5 +1,5 @@
 import { useAtom } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { createContext, use, useState, type ReactNode } from "react";
 import { View } from "react-native";
