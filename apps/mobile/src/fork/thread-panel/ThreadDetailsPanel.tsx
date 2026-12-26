@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import {
+  atomCommandFailureMessage,
   isAtomCommandInterrupted,
-  squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -299,7 +299,7 @@ function AutomationsSection(props: {
     });
     setBusyTaskId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      Dialog.alert(gt`Could not update automation`, String(squashAtomCommandFailure(result)));
+      Dialog.alert(gt`Could not update automation`, atomCommandFailureMessage(result, m));
     }
   };
 
