@@ -61,8 +61,8 @@ Use this template:
 
 - Why: fit more threads in the iPad sidebar and show the same project and machine details as the desktop list.
 - Code: `apps/mobile/src/fork/sidebar/`.
-- Upstream touchpoints: the mobile home list and thread row renderer use the sidebar presentation. The thread row settings and list share the desktop default layout, `DEFAULT_STORED_SIDEBAR_ROW_LAYOUT` from `@t3tools/shared/sidebarRowLayout`, through `useThreadRowLayoutDefaults()`.
-- Check: open the sidebar alongside a conversation on iPad. Check that the visible space around the selected row's content looks even. Check that project and time appear above an idle thread's title, with machine and provider below it. Select a thread, search, filter by project and environment, enter and cancel multi-select with the bar's Select button, create a thread, and switch tabs. In Settings, change the thread row layout and reset it. Check the list again in a narrow window.
+- Upstream touchpoints: the mobile home list and thread row renderer use the sidebar presentation. The thread row settings and list share the desktop default layout, `DEFAULT_STORED_SIDEBAR_ROW_LAYOUT` from `@t3tools/shared/sidebarRowLayout`, through `useThreadRowLayoutDefaults()`. A thread group's tint fills the full row width as one card (`ThreadGroupTint` takes an `inset`), and the row renderer draws the selection inside it.
+- Check: open the sidebar alongside a conversation on iPad. Check that the visible space around the selected row's content looks even. Check that project and time appear above an idle thread's title, with machine and provider below it. With Settings > thread group tint on, check that a group's tint reads as one card with even edges, and that the selected row sits inside it with nothing spilling past. Select a thread, search, filter by project and environment, enter and cancel multi-select with the bar's Select button, create a thread, and switch tabs. In Settings, change the thread row layout and reset it. Check the list again in a narrow window.
 - Drop when: upstream offers a desktop-density thread sidebar for iPad.
 
 ### iPad thread details panel

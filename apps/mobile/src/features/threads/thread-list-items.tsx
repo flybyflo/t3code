@@ -177,8 +177,12 @@ import {
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import {
   isCompactThreadSidebar,
+  SIDEBAR_GROUP_GAP,
+  SIDEBAR_GROUP_SELECTION_STYLE,
   SIDEBAR_ROW_STYLE,
   SIDEBAR_ROW_TITLE,
+  sidebarGroupRowContainerStyle,
+  sidebarGroupRowStyle,
 } from "../../fork/sidebar/sidebarDensity";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
@@ -815,6 +819,8 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
   const { projectIconSize } = useThreadRowMetrics();
   const [customSnoozeOpen, setCustomSnoozeOpen] = useState(false);
   const sidebarPane = props.pane === "sidebar";
+  const compact = isCompactThreadSidebar(sidebarPane);
+  const groupEnd = heading.collapsed && !heading.active;
   const mutedText = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
   const mutedTint = sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted";
   const theme = useUniwindTheme();
@@ -962,6 +968,7 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
       )}
       style={{
         marginLeft: THREAD_LIST_GROUP_INSETS.marginLeft,
+        marginBottom: compact && groupEnd ? SIDEBAR_GROUP_GAP : 0,
         ...(sidebarPane ? { paddingLeft: THREAD_LIST_SIDEBAR_ROW_STYLE.paddingHorizontal } : {}),
       }}
     >
@@ -969,7 +976,8 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
         <ThreadGroupTint
           color={heading.group.icon.color}
           heading
-          end={heading.collapsed && !heading.active}
+          end={groupEnd}
+          inset={compact ? 0 : undefined}
         />
       ) : null}
       <Menu
@@ -1629,11 +1637,16 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected === true;
   const grouped = props.outline !== undefined;
+  const compactGrouped = compact && grouped;
   const rowAppearance = getThreadListRowAppearance(theme, sidebarPane, selected);
 
   const swipeContainerStyle =
     grouped && rowAppearance.swipeContainerStyle
-      ? { ...rowAppearance.swipeContainerStyle, marginVertical: 0 }
+      ? {
+          ...rowAppearance.swipeContainerStyle,
+          marginVertical: 0,
+          ...(compactGrouped ? sidebarGroupRowContainerStyle(props.groupEnd === true) : {}),
+        }
       : rowAppearance.swipeContainerStyle;
 
   const rawStatus = resolveThreadListStatus(thread);
@@ -2691,10 +2704,33 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         accessibilityState={selectionMode ? { checked: multiSelected } : { selected }}
         {...accessibility}
         {...rowPress(close)}
-        style={[cardStyle, compact && SIDEBAR_ROW_STYLE]}
+        style={[
+          cardStyle,
+          compact && SIDEBAR_ROW_STYLE,
+          compactGrouped && {
+            ...sidebarGroupRowStyle(props.groupEnd === true),
+            backgroundColor: theme["--color-drawer"],
+          },
+        ]}
       >
+        {compactGrouped && (selected || multiSelected) ? (
+          <View
+            pointerEvents="none"
+            style={[
+              SIDEBAR_GROUP_SELECTION_STYLE,
+              {
+                backgroundColor:
+                  theme[selected ? "--color-thread-selected" : "--color-thread-hover"],
+              },
+            ]}
+          />
+        ) : null}
         {props.outline?.color ? (
-          <ThreadGroupTint color={props.outline.color} end={props.groupEnd === true} />
+          <ThreadGroupTint
+            color={props.outline.color}
+            end={props.groupEnd === true}
+            inset={compact ? 0 : undefined}
+          />
         ) : null}
         {grouped ? (
           <ThreadGroupRail
