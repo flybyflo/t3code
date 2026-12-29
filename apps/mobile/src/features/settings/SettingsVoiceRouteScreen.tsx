@@ -49,6 +49,7 @@ import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
+import { CloudVoiceDestinations } from "../../fork/voice/CloudVoiceDestinations";
 import {
   deviceMicrophoneOrder,
   localVoiceTranscriberAtom,
@@ -316,7 +317,8 @@ export function SettingsVoiceRouteScreen() {
                 selected={
                   sheetEnvironment
                     ? sheetEnvironment.environmentId === environment.environmentId
-                    : grant?.destination.environmentId === environment.environmentId
+                    : destination?.kind === "environment" &&
+                      destination.environmentId === environment.environmentId
                 }
                 onCloudOnly={() => setCloudSheet(environment.environmentId)}
               />
@@ -332,6 +334,7 @@ export function SettingsVoiceRouteScreen() {
             />
           ) : null}
         </SettingsSection>
+        <CloudVoiceDestinations />
         {status ? (
           <SettingsSection
             footer={!grant && transcriber === null ? m(UNAVAILABLE_EXPLANATION) : undefined}

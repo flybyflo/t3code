@@ -65,6 +65,14 @@ Use this template:
 - Check: open the sidebar alongside a conversation on iPad. Check that the visible space around the selected row's content looks even. Check that project and time appear above an idle thread's title, with machine and provider below it. With Settings > thread group tint on, check that a group's tint reads as one card with even edges, and that the selected row sits inside it with nothing spilling past. Select a thread, search, filter by project and environment, enter and cancel multi-select with the bar's Select button, create a thread, and switch tabs. In Settings, change the thread row layout and reset it. Check the list again in a narrow window.
 - Drop when: upstream offers a desktop-density thread sidebar for iPad.
 
+### Cloud dictation on the main Voice page
+
+- Why: desktop lists API-key transcription beside the other destinations. Upstream mobile hides it under Voice > Advanced, and only after a machine is chosen.
+- Code: `apps/mobile/src/fork/voice/CloudVoiceDestinations.tsx`. It opens upstream's own `CloudVoiceSheet`.
+- Upstream touchpoints: `apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx`: the import, `<CloudVoiceDestinations />` after the Transcribe on section, and the machine row's `selected`, which is false while a cloud provider is active so that tapping it switches back to local transcription.
+- Check: manual. In Settings > Voice, tap a machine under Cloud providers, pick a provider, add a key and enable it. That row alone is checked. Dictate in a thread. Tap the same machine under Transcribe on and confirm: the check moves back.
+- Drop when: upstream lists cloud providers on the main mobile Voice page.
+
 ### iPad thread details panel
 
 - Why: make the iPad thread screen read like desktop. A details card sits beside the conversation, like desktop's right card, and the chat text is two points smaller, near desktop's 14px.
