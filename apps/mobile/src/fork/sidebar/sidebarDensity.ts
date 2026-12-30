@@ -18,7 +18,7 @@ export const SIDEBAR_ROW_STYLE = {
   paddingVertical: 4,
 } satisfies ViewStyle;
 
-const GROUP_CARD_RADIUS = 10;
+export const GROUP_CARD_RADIUS = 10;
 
 /** Grouped rows stack without gaps or rounded corners, so the group's tint reads as one card. */
 export function sidebarGroupRowStyle(end: boolean) {

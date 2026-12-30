@@ -45,6 +45,7 @@ import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { Sheet } from "../../components/ui/Sheet";
 import { SIDEBAR_ROW_TITLE } from "../../fork/sidebar/sidebarDensity";
 import { useThreadRowLayoutDefaults } from "../../fork/sidebar/sidebarThreadRows";
+import { ThreadGroupTintSetting } from "../../fork/sidebar/ThreadGroupTint";
 import { cn } from "../../lib/cn";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
@@ -448,6 +449,7 @@ export function SettingsThreadRowsRouteScreen() {
             </ScrollView>
           </SettingsSection>
         </View>
+        {compactRows ? <ThreadGroupTintSetting /> : null}
         <SettingsSection
           title={gt({
             context: "arrangement of items in a thread row",
