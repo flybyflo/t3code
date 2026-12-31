@@ -93,10 +93,7 @@ function useSampleChipContent(compactRows: boolean): ThreadRowItemContent {
   return {
     environmentId: SAMPLE_ENVIRONMENT_ID,
     title,
-    titleClassName: cn(
-      compactRows ? SIDEBAR_ROW_TITLE.className : "text-base",
-      "font-t3-medium text-foreground",
-    ),
+    titleClassName: cn(compactRows ? SIDEBAR_ROW_TITLE.className : "text-base", "text-foreground"),
     project: {
       title: "t3code",
       projectIcon: { kind: "monogram", text: "T3", color: "blue" },
